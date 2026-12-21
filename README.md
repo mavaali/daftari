@@ -2,21 +2,34 @@
 
 [![CI](https://github.com/mavaali/daftari/actions/workflows/ci.yml/badge.svg)](https://github.com/mavaali/daftari/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/daftari.svg)](https://www.npmjs.com/package/daftari) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Durable, inspectable memory for AI agents.** Daftari exposes a markdown vault
-over the Model Context Protocol (MCP), then adds the controls an agent needs to
-use that vault without flattening its history: provenance, supersession,
-staleness, open contradictions, access control, and Git-backed writes.
+**Rent the brain. Own the memory.**
 
-The model is replaceable. The memory stays yours: plain files on disk, readable
-without Daftari and portable across MCP clients.
+Daftari is memory for AI agents. When two memories disagree, merging them into
+one answer hands your agent a clean story that isn't true. Daftari never does
+that. The disagreement is kept as an open tension with both sides readable, so
+your agent can see the question is still open, and it stays open until someone
+settles it on purpose.
 
-*Daftari* (دفتری) is Urdu for a ledger-keeper. The model is deliberate: a
-ledger records corrections instead of erasing them, and becomes more useful as
-its cross-referenced history accumulates.
+The memory is plain markdown in a Git repo on your disk. The markdown is the
+source of truth; the search index rebuilds from it. Claude Desktop, Claude
+Code, or any other MCP client reads and writes the same vault.
 
 ```bash
 npx daftari --init ./my-vault
 ```
+
+Then [connect your MCP client →](#five-minute-quickstart)
+
+- **You settle what's true.** Contradictions stay flagged until resolved. A
+  replaced belief keeps a link to what replaced it and why. Recency never wins
+  by default.
+- **Yours.** Markdown and Git, readable in any editor. Uninstall Daftari and
+  you keep every word.
+- **Shared.** One vault behind every MCP tool you use. No account, no hosted
+  service.
+
+*Daftari* (دفتری) is Urdu for a ledger-keeper: a ledger records corrections
+instead of erasing them.
 
 ## Choose your path
 

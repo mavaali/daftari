@@ -1,7 +1,7 @@
 {
   "name": "daftari",
   "version": "3.20.0",
-  "description": "An open-source, multi-user knowledge vault exposed to AI agents via an MCP server.",
+  "description": "Agent memory that never merges a contradiction on its own: a markdown + Git vault every MCP client shares, with sources and replaced beliefs kept.",
   "mcpName": "io.github.mavaali/daftari",
   "license": "MIT",
   "author": "Mihir Wagle / mavaali",
