@@ -3,8 +3,8 @@
   "name": "daftari",
   "version": "3.20.0",
   "display_name": "Daftari",
-  "description": "Memory for Claude where contradictions stay flagged until you settle them. Plain markdown on your disk, shared with any MCP tool.",
-  "long_description": "An external cortex for AI agents: a persistent markdown vault that agents read, write, and curate over time. Plain text on disk, git-versioned, indexed for BM25 + vector search. Agents promote drafts to canonical knowledge, surface contradictions as tensions, and lint for staleness. Runs offline by default.",
+  "description": "Memory for AI agents that keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.",
+  "long_description": "Memory for AI agents that keeps contradictions open instead of merging them. A disagreement is kept as an open tension with both sides readable until someone settles it, and a replaced belief keeps a link to what replaced it. Plain markdown on disk, git-versioned, indexed for BM25 + vector search. Runs offline by default.",
   "author": {
     "name": "Mihir Wagle",
     "url": "https://github.com/mavaali"

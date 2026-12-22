@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mavaali/daftari",
-  "description": "Agent memory that keeps contradictions open: a markdown + Git vault every MCP client shares.",
+  "description": "Memory for AI agents that keeps contradictions open instead of merging them.",
   "title": "Daftari",
   "websiteUrl": "https://github.com/mavaali/daftari",
   "repository": {

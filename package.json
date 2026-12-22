@@ -1,7 +1,7 @@
 {
   "name": "daftari",
   "version": "3.20.0",
-  "description": "Agent memory that never merges a contradiction on its own: a markdown + Git vault every MCP client shares, with sources and replaced beliefs kept.",
+  "description": "Memory for AI agents that keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.",
   "mcpName": "io.github.mavaali/daftari",
   "license": "MIT",
   "author": "Mihir Wagle / mavaali",
