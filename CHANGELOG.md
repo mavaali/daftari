@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A configured integration that was never connected says so, once** — `daftari serve` logged `integration google reconcile failed` on every poll when the provider had no authorization, with no reason, so an unfinished setup looked like an outage. It now logs once that the provider is configured but not connected and how to resolve it, and again only if a connection is later lost. Real reconcile failures now name the reason, such as `reconcile failed: discovery failed`, including for queued updates, which logged only `integration queue drain failed`. The reasons are Daftari's own fixed messages; provider response data still never reaches the log.
+
 ## [3.20.0] - 2026-11-19
 
 ### Security

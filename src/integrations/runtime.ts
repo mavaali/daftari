@@ -186,7 +186,8 @@ export function createConfiguredIntegrationRuntime(
   const providers = configuredProviders(options.config);
   const stateKey = resolveIntegrationStateKey(options.config.encryptionKeyEnv, options.environment);
   if (!stateKey.ok) return stateKey;
-  const readableState = readIntegrationState(options.vaultRoot, stateKey.value);
+  const encryptionKey = stateKey.value;
+  const readableState = readIntegrationState(options.vaultRoot, encryptionKey);
   if (!readableState.ok) return readableState;
   for (const provider of providers) {
     const providerConfig = options.config[provider];
@@ -236,6 +237,34 @@ export function createConfiguredIntegrationRuntime(
     lastOutcomes.set(provider, { at: now().toISOString(), outcome });
   }
 
+  // A provider that is configured but never authorized is a setup state, not a
+  // failing sync: say so once per disconnection instead of failing every poll.
+  // An unreadable state file is left to reconcileProvider, which reports why.
+  const reportedNotConnected = new Set<ProviderName>();
+  function isConnected(provider: ProviderName): boolean {
+    const state = readIntegrationState(options.vaultRoot, encryptionKey);
+    if (!state.ok || state.value.providers[provider] !== undefined) {
+      reportedNotConnected.delete(provider);
+      return true;
+    }
+    if (!reportedNotConnected.has(provider)) {
+      reportedNotConnected.add(provider);
+      onError(
+        `integration ${provider} is configured but not connected, so nothing is synced; ` +
+          `connect it (see docs/integrations.md) or remove it from .daftari/config.yaml ` +
+          `(not repeated until this changes)`,
+      );
+    }
+    return false;
+  }
+
+  // reconcileProvider's errors are fixed strings that already exclude provider
+  // response data, so the reason is safe to log.
+  function reportReconcileFailure(provider: ProviderName, error: Error): void {
+    const reason = error.message.replace(`integration provider ${provider} `, "");
+    onError(`integration ${provider} reconcile failed: ${reason}`);
+  }
+
   async function cycle(): Promise<void> {
     const deps = engineDeps;
     if (deps === undefined) return;
@@ -244,8 +273,14 @@ export function createConfiguredIntegrationRuntime(
       attemptedProviders.add(batch.provider);
       const adapter = adapters.find((candidate) => candidate.name === batch.provider);
       if (adapter === undefined) return err(new Error("integration queue provider is unavailable"));
+      if (!isConnected(adapter.name)) {
+        return err(new Error(`integration provider ${adapter.name} is not authorized`));
+      }
       const reconciled = await reconcileProvider(options.vaultRoot, adapter, deps, batch.hint);
-      if (!reconciled.ok) return reconciled;
+      if (!reconciled.ok) {
+        reportReconcileFailure(adapter.name, reconciled.error);
+        return reconciled;
+      }
       retainOutcome(adapter.name, reconciled.value);
       if (reconciled.value.failedSourceIds.length > 0) {
         const count = reconciled.value.failedSourceIds.length;
@@ -259,9 +294,10 @@ export function createConfiguredIntegrationRuntime(
 
     for (const adapter of adapters) {
       if (!attemptedProviders.has(adapter.name)) {
+        if (!isConnected(adapter.name)) continue;
         const reconciled = await reconcileProvider(options.vaultRoot, adapter, deps);
         if (!reconciled.ok) {
-          onError(`integration ${adapter.name} reconcile failed`);
+          reportReconcileFailure(adapter.name, reconciled.error);
           continue;
         }
         retainOutcome(adapter.name, reconciled.value);

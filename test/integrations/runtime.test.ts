@@ -236,8 +236,75 @@ describe("configured integration runtime", () => {
     if (!created.ok) return;
     expect(await created.value.start("http://127.0.0.1:8787")).toEqual(ok(undefined));
     await created.value.runOnce();
-    expect(messages).toContain("integration google reconcile failed");
+    expect(messages).toContain("integration google reconcile failed: discovery failed");
     expect(messages.join(" ")).not.toContain("provider body with secret");
+    await created.value.close();
+  });
+
+  it("names the reason when a queued update fails, without provider response data", async () => {
+    expect(
+      createIntegrationQueue(vault).enqueue({
+        provider: "google",
+        eventId: "evt-1",
+        hint: { kind: "reconcile" },
+      }).ok,
+    ).toBe(true);
+    const messages: string[] = [];
+    const created = createConfiguredIntegrationRuntime({
+      vaultRoot: vault,
+      config,
+      environment,
+      distill,
+      adapterFactories: {
+        google: () => ({
+          ...factory({ discover: 0, ensure: 0 })("http://localhost/callback"),
+          discover: async () => err(new Error("provider body with secret")),
+        }),
+      },
+      onError: (message) => messages.push(message),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(await created.value.start("http://127.0.0.1:8787")).toEqual(ok(undefined));
+    await created.value.runOnce();
+    expect(messages).toContain("integration google reconcile failed: discovery failed");
+    expect(messages.join(" ")).not.toContain("provider body with secret");
+    await created.value.close();
+  });
+
+  it("says once that a configured provider was never connected, then syncs when it is", async () => {
+    const tokens = { accessToken: "access", refreshToken: "refresh", sources: {} };
+    const setState = (providers: Parameters<typeof writeIntegrationState>[1]["providers"]) =>
+      expect(writeIntegrationState(vault, { providers, oauthStates: {} }, KEY).ok).toBe(true);
+    setState({});
+    const messages: string[] = [];
+    const spy = { discover: 0, ensure: 0 };
+    const created = createConfiguredIntegrationRuntime({
+      vaultRoot: vault,
+      config,
+      environment,
+      distill,
+      adapterFactories: { google: factory(spy) },
+      onError: (message) => messages.push(message),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(await created.value.start("http://127.0.0.1:8787")).toEqual(ok(undefined));
+    await created.value.runOnce();
+    await created.value.runOnce();
+    await created.value.runOnce();
+    expect(messages).toEqual([expect.stringContaining("google is configured but not connected")]);
+    expect(spy.discover).toBe(0);
+
+    setState({ google: tokens });
+    await created.value.runOnce();
+    expect(spy.discover).toBe(1);
+    expect(messages).toHaveLength(1);
+
+    // Losing the connection later is news again.
+    setState({});
+    await created.value.runOnce();
+    expect(messages).toHaveLength(2);
     await created.value.close();
   });
 
