@@ -3,8 +3,8 @@
   "name": "daftari",
   "version": "3.20.0",
   "display_name": "Daftari",
-  "description": "Memory for AI agents that keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.",
-  "long_description": "Memory for AI agents that keeps contradictions open instead of merging them. A disagreement is kept as an open tension with both sides readable until someone settles it, and a replaced belief keeps a link to what replaced it. Plain markdown on disk, git-versioned, indexed for BM25 + vector search. Runs offline by default.",
+  "description": "Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.",
+  "long_description": "Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Each belief records its sources, a confidence grade, and whether it was stated directly or inferred. A disagreement is kept as an open tension with both sides readable until someone settles it, and a replaced belief keeps a link to what replaced it. Plain markdown on disk, git-versioned, indexed for BM25 + vector search. Runs offline by default.",
   "author": {
     "name": "Mihir Wagle",
     "url": "https://github.com/mavaali"
