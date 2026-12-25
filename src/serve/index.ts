@@ -658,8 +658,9 @@ export async function startHttpServer(
   // OAuth discovery (RFC 9728 + RFC 6750): null unless oauth AND a public
   // base URL are configured. Config-static, so the document is serialized
   // once. The effective audience defaults to the resource URL; the startup
-  // gate guarantees one of the two exists, and the direct-call path (tests)
-  // gets the same refusal here.
+  // gate guarantees one of the two exists; this guard covers the direct-call
+  // path (tests), where an undefined audience would otherwise make jwtVerify
+  // skip `aud` checking altogether.
   const discovery = discoveryEndpoints(config.server);
   const oauthAudience = oauth?.audience ?? discovery?.resource;
   if (oauth !== undefined && oauthAudience === undefined) {
@@ -1725,8 +1726,10 @@ export async function runServe(argv: string[]): Promise<number> {
       ...(integrationRuntime === undefined ? {} : { integrationRuntime }),
     });
   } catch (e) {
+    // Anything startHttpServer throws lands here — a bind failure (EADDRINUSE,
+    // EACCES) or its own config guard — so the label must not presume which.
     process.stderr.write(
-      `daftari serve: failed to bind ${bind}:${port}: ${e instanceof Error ? e.message : String(e)}\n`,
+      `daftari serve: failed to start on ${bind}:${port}: ${e instanceof Error ? e.message : String(e)}\n`,
     );
     return 3;
   }
