@@ -16,7 +16,11 @@ import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { challengeHeader, discoveryEndpoints } from "../../src/serve/discovery.js";
+import {
+  challengeHeader,
+  discoveryEndpoints,
+  discoveryWarnings,
+} from "../../src/serve/discovery.js";
 import { type ServeHandle, startHttpServer, validateServeStartup } from "../../src/serve/index.js";
 import { vaultReindex } from "../../src/tools/search.js";
 import { type DaftariConfig, loadConfig } from "../../src/utils/config.js";
@@ -34,7 +38,7 @@ const EXPECTED_DOCUMENT = {
   bearer_methods_supported: ["header"],
 };
 
-function buildVault(jwksUri: string, extraServer = ""): string {
+function buildVault(jwksUri: string, extraServer = "", publicBase = PUBLIC_BASE): string {
   const dir = mkdtempSync(join(tmpdir(), "daftari-discovery-"));
   mkdirSync(join(dir, "notes"), { recursive: true });
   writeFileSync(
@@ -50,7 +54,7 @@ roles:
     read: [public]
     write: []
 server:
-  public_base_url: ${PUBLIC_BASE}
+  public_base_url: ${publicBase}
 ${extraServer}  auth:
     oauth:
       issuer: ${ISSUER}
@@ -73,7 +77,7 @@ interface Fixture {
   close: () => Promise<void>;
 }
 
-async function startFixture(extraServer = ""): Promise<Fixture> {
+async function startFixture(extraServer = "", publicBase = PUBLIC_BASE): Promise<Fixture> {
   const pair = await generateKeyPair("RS256");
   const privateKey = pair.privateKey as CryptoKey;
   const jwk = await exportJWK(pair.publicKey);
@@ -90,7 +94,7 @@ async function startFixture(extraServer = ""): Promise<Fixture> {
       resolvePort(typeof addr === "object" && addr !== null ? addr.port : 0);
     });
   });
-  const vault = buildVault(`http://127.0.0.1:${jwksPort}/jwks.json`, extraServer);
+  const vault = buildVault(`http://127.0.0.1:${jwksPort}/jwks.json`, extraServer, publicBase);
   const reindexed = await vaultReindex(vault);
   if (!reindexed.ok) throw reindexed.error;
   const cfg = loadConfig(vault);
@@ -151,6 +155,33 @@ describe("discoveryEndpoints (pure)", () => {
       `Bearer resource_metadata="${METADATA_URL}", error="invalid_token"`,
     );
   });
+
+  it("warns once when oauth is set without a public base URL (nothing is discoverable)", () => {
+    const warnings = discoveryWarnings(base({ oauth: { ...oauth, audience: "daftari" } }));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/server\.public_base_url/);
+    expect(warnings[0]).toMatch(/cannot start sign-in/);
+  });
+
+  it("warns once when an explicit audience differs from the published resource", () => {
+    const warnings = discoveryWarnings(
+      base({ oauth: { ...oauth, audience: "daftari" }, publicBaseUrl: PUBLIC_BASE }),
+    );
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("audience (daftari)");
+    expect(warnings[0]).toContain(`resource URL (${RESOURCE})`);
+  });
+
+  it("is silent without oauth, with the defaulted audience, and with an audience equal to the resource", () => {
+    expect(discoveryWarnings(base({ publicBaseUrl: PUBLIC_BASE }))).toEqual([]);
+    expect(discoveryWarnings(base({}))).toEqual([]);
+    expect(discoveryWarnings(base({ oauth, publicBaseUrl: PUBLIC_BASE }))).toEqual([]);
+    expect(
+      discoveryWarnings(
+        base({ oauth: { ...oauth, audience: RESOURCE }, publicBaseUrl: PUBLIC_BASE }),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("serve OAuth discovery (RFC 9728 + RFC 6750 challenge)", () => {
@@ -194,6 +225,7 @@ describe("serve OAuth discovery (RFC 9728 + RFC 6750 challenge)", () => {
     const head = await fetch(`${f.origin}${WELL_KNOWN_PATH}`, { method: "HEAD" });
     expect(head.status).toBe(200);
     expect(head.headers.get("content-type")).toBe("application/json");
+    expect(head.headers.get("cache-control")).toBe("no-store");
     expect(await head.text()).toBe("");
     for (const method of ["POST", "PUT", "DELETE"]) {
       const res = await fetch(`${f.origin}${WELL_KNOWN_PATH}`, { method });
@@ -301,6 +333,42 @@ describe("discovery is outside the auth-failure penalty box", () => {
     const meta = await fetch(`${f.origin}${WELL_KNOWN_PATH}`);
     expect(meta.status).toBe(200);
     expect(await meta.json()).toEqual(EXPECTED_DOCUMENT);
+  });
+});
+
+describe("discovery at a root public_base_url (no path prefix)", () => {
+  const ROOT_BASE = "https://vault.test.example";
+  let f: Fixture;
+
+  beforeAll(async () => {
+    f = await startFixture("", ROOT_BASE);
+  });
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it("serves the document at both well-known paths, with resource <base>/mcp", async () => {
+    const expected = {
+      resource: `${ROOT_BASE}/mcp`,
+      authorization_servers: [ISSUER],
+      bearer_methods_supported: ["header"],
+    };
+    for (const path of [WELL_KNOWN_ROOT, `${WELL_KNOWN_ROOT}/mcp`]) {
+      const res = await fetch(`${f.origin}${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual(expected);
+    }
+    // The prefixed form from the other fixture does not exist here.
+    expect((await fetch(`${f.origin}${WELL_KNOWN_PATH}`)).status).toBe(404);
+  });
+
+  it("the 401 challenge points at the path-aware well-known URL on the root base", async () => {
+    const res = await fetch(`${f.origin}/mcp`, { method: "POST", body: "{}" });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${ROOT_BASE}${WELL_KNOWN_ROOT}/mcp"`,
+    );
   });
 });
 

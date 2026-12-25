@@ -73,3 +73,31 @@ export function challengeHeader(metadataUrl: string, bearerPresented: boolean): 
   const challenge = `Bearer resource_metadata="${metadataUrl}"`;
   return bearerPresented ? `${challenge}, error="invalid_token"` : challenge;
 }
+
+// Startup posture warnings for `daftari serve`, one line each, in the same
+// register as the unknown-tool-name warnings. Pure so the two conditions can
+// be pinned by tests without running `runServe`:
+//   - oauth without public_base_url: nothing is discoverable, so remote MCP
+//     clients cannot start sign-in (the startup gate already requires an
+//     explicit audience in this posture, so the server still starts);
+//   - an explicit audience that differs from the published resource: legal
+//     (IdPs that mint a fixed API identifier), but clients send the resource
+//     URL as RFC 8707 `resource`, so the IdP must be known to mint it.
+export function discoveryWarnings(server: DaftariConfig["server"]): string[] {
+  const oauth = server.oauth;
+  if (oauth === undefined) return [];
+  const discovery = discoveryEndpoints(server);
+  if (discovery === null) {
+    return [
+      "server.auth.oauth is set without server.public_base_url — " +
+        "no OAuth discovery metadata is served, so remote MCP clients cannot start sign-in",
+    ];
+  }
+  if (oauth.audience !== undefined && oauth.audience !== discovery.resource) {
+    return [
+      `server.auth.oauth.audience (${oauth.audience}) differs from the ` +
+        `published resource URL (${discovery.resource}); make sure the IdP mints that audience`,
+    ];
+  }
+  return [];
+}

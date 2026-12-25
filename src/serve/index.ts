@@ -63,7 +63,7 @@ import { type DaftariConfig, loadConfig } from "../utils/config.js";
 import { ensureVaultGitignore } from "../utils/vault-gitignore.js";
 import { renderBoardPage } from "../view/board-page.js";
 import { type AuthEvent, appendAuthEvent, tokenHint } from "./auth-log.js";
-import { challengeHeader, discoveryEndpoints } from "./discovery.js";
+import { challengeHeader, discoveryEndpoints, discoveryWarnings } from "./discovery.js";
 import {
   type Bucket,
   chargePenalty,
@@ -1731,27 +1731,12 @@ export async function runServe(argv: string[]): Promise<number> {
     return 3;
   }
 
-  // Discovery posture, in the same warning register as unknown tool names:
-  // oauth without a public base URL serves no metadata (remote MCP clients
-  // cannot start sign-in), and an explicit audience that differs from the
-  // published resource is legal (IdPs that mint a fixed API identifier) but
-  // worth one line, since clients send the resource URL as RFC 8707 resource.
+  // Discovery posture (src/serve/discovery.ts `discoveryWarnings`): oauth
+  // without a public base URL, or an explicit audience that differs from the
+  // published resource. Same warning register as unknown tool names.
   const startupDiscovery = discoveryEndpoints(config.value.server);
-  const oauthCfg = config.value.server.oauth;
-  if (oauthCfg !== undefined && startupDiscovery === null) {
-    process.stderr.write(
-      "daftari: warning: server.auth.oauth is set without server.public_base_url — " +
-        "no OAuth discovery metadata is served, so remote MCP clients cannot start sign-in\n",
-    );
-  } else if (
-    oauthCfg?.audience !== undefined &&
-    startupDiscovery !== null &&
-    oauthCfg.audience !== startupDiscovery.resource
-  ) {
-    process.stderr.write(
-      `daftari: warning: server.auth.oauth.audience (${oauthCfg.audience}) differs from the ` +
-        `published resource URL (${startupDiscovery.resource}); make sure the IdP mints that audience\n`,
-    );
+  for (const warning of discoveryWarnings(config.value.server)) {
+    process.stderr.write(`daftari: warning: ${warning}\n`);
   }
 
   const authParts = [
