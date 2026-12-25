@@ -2,21 +2,40 @@
 
 [![CI](https://github.com/mavaali/daftari/actions/workflows/ci.yml/badge.svg)](https://github.com/mavaali/daftari/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/daftari.svg)](https://www.npmjs.com/package/daftari) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Durable, inspectable memory for AI agents.** Daftari exposes a markdown vault
-over the Model Context Protocol (MCP), then adds the controls an agent needs to
-use that vault without flattening its history: provenance, supersession,
-staleness, open contradictions, access control, and Git-backed writes.
+**Rent the brain. Own the memory.**
 
-The model is replaceable. The memory stays yours: plain files on disk, readable
-without Daftari and portable across MCP clients.
+Daftari is memory for AI agents. Each belief in it records how sure it is:
+its sources, a confidence grade, and whether it was stated directly or
+inferred, so your agent can see which is which before it acts.
 
-*Daftari* (دفتری) is Urdu for a ledger-keeper. The model is deliberate: a
-ledger records corrections instead of erasing them, and becomes more useful as
-its cross-referenced history accumulates.
+When two memories disagree, merging them hands your agent a clean story that
+isn't true. Daftari doesn't merge. When a disagreement is logged, or two
+agents or people take opposite sides on a claim, it becomes an open tension
+with both sides readable, and it stays open until someone settles it on
+purpose.
+
+It's all plain markdown in Git on your disk, with no account and no hosted
+service. Claude Desktop, Claude Code, or any MCP client reads and writes the
+same vault.
 
 ```bash
 npx daftari --init ./my-vault
 ```
+
+Then [connect your MCP client →](#five-minute-quickstart)
+
+- **Graded in the file.** Grades live in each belief's frontmatter, readable
+  in any editor. Drafts and canonical knowledge are separate states, with an
+  explicit promotion step between them.
+- **Contested, not merged.** A contested claim drops to low confidence until
+  one position is ratified as the settled view. Recency never wins by default.
+- **A ledger, not an overwrite.** A replaced belief points to what replaced
+  it, so an agent that reads the stale one is sent to the current one.
+- **Rebuildable.** The markdown is the source of truth; the search index
+  rebuilds from it.
+
+*Daftari* (دفتری) is Urdu for a ledger-keeper: a ledger records corrections
+instead of erasing them.
 
 ## Choose your path
 
