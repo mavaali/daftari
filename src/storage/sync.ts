@@ -90,6 +90,20 @@ function isExcluded(relPath: string): boolean {
   return lower.split("/").includes("node_modules");
 }
 
+// Manifest keys always use "/" between directories. On POSIX a backslash
+// belongs to the filename. Check its portable spelling for ambiguous segments
+// and exclusions, but never use that spelling for storage or filesystem I/O.
+// Windows cannot represent a literal backslash in a filename.
+function unsupportedBackslashKey(key: string): boolean {
+  if (!key.includes("\\")) return false;
+  if (sep === "\\") return true;
+  const portable = key.replaceAll("\\", "/");
+  return (
+    portable.split("/").some((part) => part === "" || part === "." || part === "..") ||
+    isExcluded(portable)
+  );
+}
+
 export interface SyncManifest {
   version: 1;
   // vault-relative path → sha256 hex of the file bytes
@@ -266,6 +280,15 @@ export async function syncVault(
 ): Promise<Result<SyncSummary, Error>> {
   const local = await collectLocalState(vaultRoot);
   if (!local.ok) return local;
+  // Reject unsupported names before changing even one object in the last backup.
+  const unsupported = local.value.files.find((f) => unsupportedBackslashKey(f.relPath));
+  if (unsupported) {
+    return err(
+      new Error(
+        `Rename ${unsupported.relPath} before sync. Its backslash spelling is ambiguous or excluded.`,
+      ),
+    );
+  }
   const manifest = await readManifest(backend);
   if (!manifest.ok) return manifest;
 
@@ -372,8 +395,14 @@ export async function restoreVault(
   const entries: Array<{ relPath: string; target: string }> = [];
   let skippedExcluded = 0;
   for (const relPath of allPaths) {
-    const posixInput = relPath.replace(/\\/g, "/");
-    const target = resolve(root, posixInput);
+    if (unsupportedBackslashKey(relPath)) {
+      const reason =
+        sep === "\\"
+          ? "Restore filenames containing literal backslashes on a POSIX filesystem."
+          : "A backslash would produce an ambiguous or excluded path.";
+      return err(new Error(`manifest path is not canonical: ${relPath}. ${reason}`));
+    }
+    const target = resolve(root, relPath);
     const rel = relative(root, target);
     if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       return err(new Error(`manifest path escapes restore root: ${relPath}`));

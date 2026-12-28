@@ -221,6 +221,74 @@ describe("storage sync engine (#6)", () => {
     rmSync(target, { recursive: true, force: true });
   });
 
+  it.skipIf(process.platform === "win32")(
+    "restores an existing 3.20.1 backing with a literal backslash and an ordinary file",
+    async () => {
+      // Freeze the v1 keys independently of syncVault. An upgrade must read old backups.
+      const name = "planning\\Q4.md";
+      const manifest = {
+        version: 1,
+        files: {
+          [name]: "64b73cc6b3ddc113cd0ee202cbb0cc51d658a81a2b4aeaab97920d469f237933",
+          "readme.md": "9d30855a2ada542760d1a9de78920f0e1ed6b45c2aa1780ecd90ecfe48994c20",
+        },
+        ownerOnly: [name],
+      };
+      expect((await backend.put("tree/planning\\Q4.md", Buffer.from("# Q4\n"))).ok).toBe(true);
+      expect((await backend.put("tree/readme.md", Buffer.from("# Readme\n"))).ok).toBe(true);
+      expect(
+        (await backend.put("meta/manifest.json", Buffer.from(JSON.stringify(manifest)))).ok,
+      ).toBe(true);
+
+      const target = join(backing, "restored");
+      const restored = await restoreVault(target, backend);
+      if (!restored.ok) throw restored.error;
+      expect(restored.value.restored).toBe(2);
+      expect(readFileSync(join(target, name), "utf8")).toBe("# Q4\n");
+      expect(statSync(join(target, name)).mode & 0o777).toBe(0o600);
+      expect(existsSync(join(target, "planning", "Q4.md"))).toBe(false);
+      expect(readFileSync(join(target, "readme.md"), "utf8")).toBe("# Readme\n");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "round-trips a literal backslash separately from the corresponding directory on POSIX",
+    async () => {
+      const name = "notes\\a.md";
+      writeFileSync(join(vault, name), "# literal\n", { mode: 0o600 });
+      expect((await syncVault(vault, backend)).ok).toBe(true);
+
+      const target = join(backing, "restored");
+      const restored = await restoreVault(target, backend);
+      if (!restored.ok) throw restored.error;
+      expect(restored.value.restored).toBe(7);
+      expect(readFileSync(join(target, name), "utf8")).toBe("# literal\n");
+      expect(statSync(join(target, name)).mode & 0o777).toBe(0o600);
+      expect(readFileSync(join(target, "notes", "a.md"), "utf8")).toBe("# a\n");
+
+      const again = await syncVault(target, backend);
+      if (!again.ok) throw again.error;
+      expect(again.value).toMatchObject({ uploaded: 0, deleted: 0, unchanged: 7 });
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a literal name that would be excluded as a path before changing the backup",
+    async () => {
+      expect((await syncVault(vault, backend)).ok).toBe(true);
+      const before = await backend.get(MANIFEST_KEY);
+      writeFileSync(join(vault, ".git\\config"), "literal\n");
+      writeFileSync(join(vault, "notes", "a.md"), "# changed\n");
+
+      const pushed = await syncVault(vault, backend);
+      expect(pushed.ok).toBe(false);
+      if (!pushed.ok) expect(pushed.error.message).toContain(".git\\config");
+      expect(await backend.get(MANIFEST_KEY)).toEqual(before);
+      const note = await backend.get("tree/notes/a.md");
+      expect(note.ok && note.value?.toString()).toBe("# a\n");
+    },
+  );
+
   it("restore refuses a non-empty directory and an empty backing", async () => {
     const nonEmpty = await restoreVault(vault, backend);
     expect(nonEmpty.ok).toBe(false);
