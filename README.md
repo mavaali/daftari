@@ -23,6 +23,7 @@ npx daftari --init ./my-vault
 | I want to… | Start here |
 |---|---|
 | Create a vault and connect an MCP client | [Five-minute quickstart](#five-minute-quickstart) |
+| Search the team vault and submit a position from Obsidian Desktop | [Daftari for Obsidian](integrations/obsidian/README.md) |
 | Adopt an Obsidian vault or existing markdown wiki | [Adopt existing notes](docs/adoption.md) |
 | See how knowledge compounds instead of being repeatedly retrieved | [Worked example](docs/worked-example.md) |
 | Run the curation loop | [Curation workflow](docs/curation-workflow.md) |
@@ -277,6 +278,9 @@ main paths are:
 
 Integrations:
 
+- [Daftari for Obsidian Desktop](integrations/obsidian/README.md) connects to
+  `daftari serve`. Inspect the sources and dissent behind a decision, then
+  preview a contribution under your own identity. Your notes stay local.
 - [`integrations/langchain/`](integrations/langchain/) exposes Daftari tools as
   LangChain `BaseTool`s for LangGraph and `create_react_agent`.
 - [`packages/router/`](packages/router/) routes one MCP connection across
