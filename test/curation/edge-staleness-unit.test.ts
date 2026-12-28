@@ -34,6 +34,9 @@ function consumesEdge(unit: string, compile_ts: string): ConsumesEdge {
     fields: ["*"],
     run_id: "run-1",
     compile_ts,
+    read_ts: compile_ts,
+    read_version: "a".repeat(64),
+    unit_hash: "a".repeat(64),
   };
 }
 
@@ -43,8 +46,25 @@ describe("classifyEdge — unverifiable predicate", () => {
   it("marks an unverifiable unit unverifiable even with zero writes (pre-empts current)", () => {
     const rows = compiledUpstreamStaleness("art.md", consumes, [], () => false);
     expect(rows[0]?.staleness).toBe("unverifiable");
+    expect(rows[0]).not.toHaveProperty("read_version");
     expect(rows[0]?.reason).toBe("source not in your readable vault");
     expect(rows[0]?.reason).not.toContain("deleted");
+  });
+
+  it("respects the verifiability gate before asking for file bytes", () => {
+    const requested: string[] = [];
+    const rows = compiledUpstreamStaleness(
+      "art.md",
+      consumes,
+      [],
+      () => false,
+      (path) => {
+        requested.push(path);
+        return null;
+      },
+    );
+    expect(requested).toEqual([]);
+    expect(rows[0].staleness).toBe("unverifiable");
   });
 
   it("without a predicate, an unchanged unit is still current (unchanged behavior)", () => {

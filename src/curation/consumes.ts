@@ -31,10 +31,12 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { type ParsedDocument, parseDocument } from "../frontmatter/parser.js";
 import { err, ok, type Result } from "../frontmatter/types.js";
+import { resolveVaultPath } from "../storage/local.js";
 import { sha256Hex } from "../utils/hash.js";
-import { canonicalRel } from "../utils/paths.js";
-import { readReadLog, readsForRun } from "./read-log.js";
+import { inputReadsForRun, type ReadLogEntry, readReadLog } from "./read-log.js";
+import { BOOKKEEPING_FIELDS } from "./tier1.js";
 
 export const CONSUMES_EDGE_TYPES = ["whole-doc-read"] as const;
 export type ConsumesEdgeType = (typeof CONSUMES_EDGE_TYPES)[number];
@@ -45,43 +47,105 @@ export interface ConsumesEdge {
   edge_type: ConsumesEdgeType;
   fields: string[]; // ["*"] = whole doc (v1)
   run_id: string;
-  compile_ts: string; // ISO 8601 — when the write landed
-  // Content hash of the unit as it stood at compile time (unitContentHash).
-  // Lets staleness see a change made OUTSIDE Daftari (an editor, Obsidian,
-  // git pull), which never reaches the provenance log. Absent on edges
-  // minted before it existed and when the unit could not be read at mint
-  // time; those edges fall back to provenance-only detection.
-  unit_hash?: string;
+  compile_ts: string; // Group identity and ordering, never proof of a read.
+  // One known revision across all observations in this run. Legacy edges
+  // have no read_ts/read_version, even those with a save-time unit_hash.
+  read_ts?: string;
+  read_version?: string;
+  read_issue?: "unversioned" | "multiple";
+  unit_hash?: string; // CRLF-insensitive comparison hash (see unitContentHash)
+  content_hash?: string; // Only consulted to distinguish bookkeeping from a second edit.
 }
 
-// sha256 of the unit's raw file text with CRLF folded to LF, so a Windows
-// re-checkout (git autocrlf) is not a change. Every other byte counts: a
-// whitespace-only edit is a change, the same as it is to vault_write's
-// body_changed.
+// Keep version byte-exact for optimistic writes. For change detection a
+// checkout switching line endings alone does not change the claim.
 export function unitContentHash(text: string): string {
   return sha256Hex(text.replace(/\r\n/g, "\n"));
 }
 
-// Current content hash of a vault unit, read from disk: null when the file is
-// gone (or the path is not a plain vault-relative path). Memoized per hasher,
-// so one request hashes each unit at most once however many rows name it.
-export type UnitHasher = (unit: string) => string | null;
+// A logged timestamp/author update can explain a byte mismatch, but cannot
+// rule out an independent external edit. Compare everything except those
+// fields before calling such a change compatible. Never retain raw values.
+export function nonBookkeepingHash(doc: ParsedDocument): string | undefined {
+  try {
+    const fields = Object.entries(doc.raw).filter(([key]) => !BOOKKEEPING_FIELDS.has(key));
+    return sha256Hex(JSON.stringify([fields, doc.content.replace(/\r\n/g, "\n")]));
+  } catch {
+    // E.g. a recursive YAML alias. The read still has an exact version.
+    return undefined;
+  }
+}
 
+// Read current content only at assessment, once per unit per request. Only
+// parse on the exceptional path where a bookkeeping write needs checking.
+export type UnitHasher = (unit: string, contentOnly?: boolean) => string | null;
 export function unitHasher(vaultRoot: string): UnitHasher {
-  const memo = new Map<string, string | null>();
-  return (unit) => {
-    const canonical = canonicalRel(unit);
-    if (canonical.length === 0 || canonical.startsWith("..")) return null;
-    const seen = memo.get(canonical);
-    if (seen !== undefined) return seen;
-    let hash: string | null;
-    try {
-      hash = unitContentHash(readFileSync(join(vaultRoot, canonical), "utf-8"));
-    } catch {
-      hash = null;
+  const memo = new Map<string, { text: string; hash: string; content?: string | null } | null>();
+  return (unit, contentOnly) => {
+    let seen = memo.get(unit);
+    if (seen === undefined) {
+      const path = resolveVaultPath(vaultRoot, unit);
+      seen = null;
+      if (path.ok) {
+        try {
+          const text = readFileSync(path.value.absPath, "utf-8");
+          seen = { text, hash: unitContentHash(text) };
+        } catch {
+          // A missing or unreadable unit cannot confirm a previous observation.
+        }
+      }
+      memo.set(unit, seen);
     }
-    memo.set(canonical, hash);
-    return hash;
+    if (!seen) return null;
+    if (!contentOnly) return seen.hash;
+    if (seen.content === undefined) {
+      const parsed = parseDocument(seen.text);
+      seen.content = parsed.ok ? (nonBookkeepingHash(parsed.value) ?? null) : null;
+    }
+    return seen.content;
+  };
+}
+
+const revision = /^[0-9a-f]{64}$/;
+
+export function hasReadBaseline(
+  edge: ConsumesEdge,
+): edge is ConsumesEdge & { read_ts: string; read_version: string } {
+  return (
+    !edge.read_issue &&
+    typeof edge.read_version === "string" &&
+    revision.test(edge.read_version) &&
+    typeof edge.unit_hash === "string" &&
+    revision.test(edge.unit_hash) &&
+    typeof edge.read_ts === "string" &&
+    Date.parse(edge.read_ts) <= Date.parse(edge.compile_ts)
+  );
+}
+
+// Never choose the first or last of *different* versions. A new run is
+// the existing way to say which evidence the author reconsidered.
+function observedInput(
+  reads: ReadLogEntry[],
+): Pick<ConsumesEdge, "read_ts" | "read_version" | "unit_hash" | "content_hash" | "read_issue"> {
+  const first = reads[0];
+  if (
+    reads.some(
+      (r) =>
+        !r.version ||
+        !revision.test(r.version) ||
+        !Number.isFinite(Date.parse(r.timestamp)) ||
+        (r.unit_hash !== undefined && !revision.test(r.unit_hash)),
+    )
+  )
+    return { read_issue: "unversioned" };
+  if (reads.some((r) => r.version !== first.version || r.unit_hash !== first.unit_hash)) {
+    return { read_issue: "multiple" };
+  }
+  return {
+    read_ts: first.timestamp,
+    read_version: first.version,
+    unit_hash: first.unit_hash ?? first.version,
+    ...(first.content_hash ? { content_hash: first.content_hash } : {}),
   };
 }
 
@@ -108,27 +172,26 @@ export async function mintConsumesEdges(
 ): Promise<Result<{ minted: number }, Error>> {
   const log = await readReadLog(vaultRoot);
   if (!log.ok) return log;
-  const units = readsForRun(log.value, input.runId).filter((p) => p !== input.artifact);
-  if (units.length === 0) return ok({ minted: 0 });
+  const inputs = inputReadsForRun(log.value, input.runId);
+  inputs.delete(input.artifact);
+  if (inputs.size === 0) return ok({ minted: 0 });
 
   const compileTs = input.timestamp ?? new Date().toISOString();
-  const hashOf = unitHasher(vaultRoot);
-  const lines = units.map((unit) => {
-    const unitHash = hashOf(unit);
-    return JSON.stringify({
+  const lines = Array.from(inputs, ([unit, reads]) =>
+    JSON.stringify({
       artifact: input.artifact,
       unit,
       edge_type: "whole-doc-read",
       fields: ["*"],
       run_id: input.runId,
       compile_ts: compileTs,
-      ...(unitHash ? { unit_hash: unitHash } : {}),
-    } satisfies ConsumesEdge);
-  });
+      ...observedInput(reads),
+    } satisfies ConsumesEdge),
+  );
   try {
     mkdirSync(join(vaultRoot, ".daftari"), { recursive: true });
     await appendFile(consumesPath(vaultRoot), `${lines.join("\n")}\n`);
-    return ok({ minted: units.length });
+    return ok({ minted: inputs.size });
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
     return err(new Error(`cannot append consumes edges: ${reason}`));
@@ -167,12 +230,15 @@ export async function listConsumesEdges(vaultRoot: string): Promise<Result<Consu
 // resolved by append order — later lines supersede). Superseded groups stay
 // in the log untouched; supersession is derived, never written.
 export function currentConsumesEdges(all: ConsumesEdge[]): ConsumesEdge[] {
-  const latestTs = new Map<string, string>();
+  const latest = new Map<string, ConsumesEdge>();
   for (const e of all) {
-    const seen = latestTs.get(e.artifact);
-    if (seen === undefined || e.compile_ts >= seen) latestTs.set(e.artifact, e.compile_ts);
+    const seen = latest.get(e.artifact);
+    if (!seen || e.compile_ts >= seen.compile_ts) latest.set(e.artifact, e);
   }
-  return all.filter((e) => latestTs.get(e.artifact) === e.compile_ts);
+  return all.filter((e) => {
+    const group = latest.get(e.artifact);
+    return group?.compile_ts === e.compile_ts && group.run_id === e.run_id;
+  });
 }
 
 // Coverage is deliberately narrower than correctness: an artifact is

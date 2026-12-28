@@ -29,11 +29,45 @@ function edge(over: Partial<ConsumesEdge> = {}): ConsumesEdge {
     fields: ["*"],
     run_id: "run-1",
     compile_ts: "2026-07-05T00:00:00.000Z",
+    read_ts: over.compile_ts ?? "2026-07-05T00:00:00.000Z",
+    read_version: "a".repeat(64),
+    unit_hash: "a".repeat(64),
     ...over,
   };
 }
 
 describe("edge staleness (#234)", () => {
+  it("does not confirm a historical or malformed read from an unchanged compile hash", () => {
+    for (const bad of [
+      { read_version: undefined, read_ts: undefined },
+      { read_version: "unknown" },
+      { read_ts: "no date" },
+      { read_issue: "multiple" as const },
+    ]) {
+      const rows = compiledUpstreamStaleness("a/artifact.md", [edge(bad)], []);
+      expect(rows[0]?.staleness).toBe("pending-unchecked");
+    }
+  });
+
+  it.each(["read", "check"])(
+    "keeps a mismatched revision unchecked when the %s lacks a content comparison",
+    (missing) => {
+      const bookkeeping = [entry({ frontmatter_diff: { updated: { before: "a", after: "b" } } })];
+      const content = "c".repeat(64);
+      const observed = edge({ content_hash: missing === "read" ? undefined : content });
+      const assessment = compiledUpstreamStaleness(
+        "a/artifact.md",
+        [observed],
+        bookkeeping,
+        undefined,
+        (_unit, onlyContent) =>
+          onlyContent ? (missing === "check" ? null : content) : "b".repeat(64),
+      )[0];
+      expect(assessment?.staleness).toBe("pending-unchecked");
+      expect(assessment?.read_version).toBe(observed.read_version);
+    },
+  );
+
   it("changedFieldsSince folds only strictly-later landed writes", () => {
     const prov = [
       entry({ timestamp: "2026-07-04T00:00:00.000Z", body_changed: true }), // before baseline
@@ -208,25 +242,32 @@ describe("edge staleness (#234)", () => {
   });
 
   it("out-of-band: a hash mismatch with no logged write is pending-broken; missing is deleted", () => {
-    const hashes: Record<string, string | null> = { "a/unit.md": "h-now" };
+    const hashes: Record<string, string | null> = { "a/unit.md": "b".repeat(64) };
     const hasher = (u: string) => hashes[u] ?? null;
-    const stamped = [edge({ unit_hash: "h-then" })];
+    const stamped = [edge()];
 
     const changed = compiledUpstreamStaleness("a/artifact.md", stamped, [], undefined, hasher)[0];
     expect(changed?.staleness).toBe("pending-broken");
     expect(changed?.reason).toContain("outside Daftari");
 
-    hashes["a/unit.md"] = "h-then";
+    hashes["a/unit.md"] = "a".repeat(64);
     expect(
       compiledUpstreamStaleness("a/artifact.md", stamped, [], undefined, hasher)[0]?.staleness,
     ).toBe("current");
 
-    // No hasher, or a pre-hash edge: provenance-only, as before.
-    hashes["a/unit.md"] = "h-now";
+    // The pure, no-hasher caller uses provenance alone. A historical
+    // edge with no sampled version cannot confirm an unchanged source.
+    hashes["a/unit.md"] = "b".repeat(64);
     expect(compiledUpstreamStaleness("a/artifact.md", stamped, [])[0]?.staleness).toBe("current");
     expect(
-      compiledUpstreamStaleness("a/artifact.md", [edge()], [], undefined, hasher)[0]?.staleness,
-    ).toBe("current");
+      compiledUpstreamStaleness(
+        "a/artifact.md",
+        [edge({ unit_hash: undefined, read_version: undefined, read_ts: undefined })],
+        [],
+        undefined,
+        hasher,
+      )[0]?.staleness,
+    ).toBe("pending-unchecked");
 
     hashes["a/unit.md"] = null;
     const gone = compiledUpstreamStaleness("a/artifact.md", stamped, [], undefined, hasher)[0];

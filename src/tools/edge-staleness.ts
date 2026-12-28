@@ -138,6 +138,7 @@ async function artifactReport(
     const verdicts = await readTier2Verdicts(vaultRoot);
     if (!verdicts.ok) return verdicts;
 
+    const seesAll = !access || readableCollections(access.role) === undefined;
     const rows = upstreamStaleness({
       artifact: artifact.value,
       consumes: consumes.value,
@@ -147,14 +148,11 @@ async function artifactReport(
       verdicts: verdicts.value,
       isVerifiable: (unit) => sourceVerifiable(db, access, unit),
       unitHash: unitHasher(vaultRoot),
+      canNameDeleted: seesAll,
     });
 
     const { visible, hiddenPending } = access
-      ? splitUpstreamVisibility(
-          rows,
-          (unit) => sourceReadable(db, access, unit),
-          readableCollections(access.role) === undefined,
-        )
+      ? splitUpstreamVisibility(rows, (unit) => sourceReadable(db, access, unit), seesAll)
       : { visible: rows, hiddenPending: "none" as const };
 
     return ok({
@@ -278,6 +276,7 @@ const upstreamStalenessSchema: Record<string, unknown> = {
       ],
       description: "Compatibility class of the change since this edge's baseline",
     },
+    read_version: { type: "string", description: "Exact revision the run read, when unambiguous" },
     baseline: {
       type: ["string", "null"],
       description:
@@ -422,7 +421,8 @@ export const edgeStalenessTools: ToolDefinition[] = [
       "since that edge's baseline — current, pending-compatible (change " +
       "certifiably misses), pending-broken (compiled input changed; the " +
       "document serves pre-change context — the only incident class), or " +
-      "pending-unchecked (structure cannot decide; the tier-2 residual). " +
+      "pending-unchecked (insufficient evidence or structural uncertainty). " +
+      "Compiled inputs use the observed read revision when available. " +
       "Without 'artifact': the vault-global broken-read report over the " +
       "read log — what fraction of served reads (vault_read + search hits, " +
       "last 'days' days, default 30) carried at least one pending-broken " +

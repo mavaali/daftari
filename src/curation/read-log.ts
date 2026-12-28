@@ -34,6 +34,11 @@ export interface ReadLogEntry {
   // The correlating run, when the caller passed one (#233). Entries without
   // it still count as serves; they just never mint consumes edges.
   run_id?: string;
+  // Only full document reads provide a revision. The exact write token is
+  // retained even when CRLF normalization gives a different comparison hash.
+  version?: string;
+  unit_hash?: string;
+  content_hash?: string;
   // The authenticated identity the server runs as, when present (§11.6).
   principal?: string;
   // #234: compiled upstream edges of this document that were pending-broken
@@ -59,6 +64,9 @@ export async function recordRead(
     tool: entry.tool,
     file: entry.file,
     ...(entry.run_id ? { run_id: entry.run_id } : {}),
+    ...(entry.version ? { version: entry.version } : {}),
+    ...(entry.unit_hash ? { unit_hash: entry.unit_hash } : {}),
+    ...(entry.content_hash ? { content_hash: entry.content_hash } : {}),
     ...(entry.principal ? { principal: entry.principal } : {}),
     ...(entry.broken_upstream !== undefined ? { broken_upstream: entry.broken_upstream } : {}),
   };
@@ -87,6 +95,9 @@ export async function recordReads(
       tool: entry.tool,
       file: entry.file,
       ...(entry.run_id ? { run_id: entry.run_id } : {}),
+      ...(entry.version ? { version: entry.version } : {}),
+      ...(entry.unit_hash ? { unit_hash: entry.unit_hash } : {}),
+      ...(entry.content_hash ? { content_hash: entry.content_hash } : {}),
       ...(entry.principal ? { principal: entry.principal } : {}),
       ...(entry.broken_upstream !== undefined ? { broken_upstream: entry.broken_upstream } : {}),
     }),
@@ -128,14 +139,20 @@ export async function readReadLog(vaultRoot: string): Promise<Result<ReadLogEntr
   return ok(entries);
 }
 
+// A search snippet is never evidence of a whole-document read. Keep all
+// observations per path so re-reading cannot quietly replace the first one.
+export function inputReadsForRun(entries: ReadLogEntry[], runId: string) {
+  const groups = new Map<string, ReadLogEntry[]>();
+  for (const e of entries) {
+    if (e.run_id !== runId || e.tool !== "vault_read") continue;
+    const seen = groups.get(e.file);
+    if (seen) seen.push(e);
+    else groups.set(e.file, [e]);
+  }
+  return groups;
+}
+
 // The unique paths a run read, in first-read order.
 export function readsForRun(entries: ReadLogEntry[], runId: string): string[] {
-  const seen = new Set<string>();
-  const paths: string[] = [];
-  for (const e of entries) {
-    if (e.run_id !== runId || seen.has(e.file)) continue;
-    seen.add(e.file);
-    paths.push(e.file);
-  }
-  return paths;
+  return [...inputReadsForRun(entries, runId).keys()];
 }
