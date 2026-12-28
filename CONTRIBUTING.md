@@ -57,16 +57,21 @@ focused on one change.
 3. Open a PR against `main`. Describe what changed and why, and include a test
    plan. CI must pass before merge.
 
-Start the PR description with the Beads ID for this change on its own line
-so `mavaali-reviewer` can pick up the PR. Use this format:
+Start the PR description with a standalone line linking the change to its
+Beads issue. Keep this line when using `gh pr create --body` or `--body-file`.
 
 ```text
 Bead: `<bead_id>`
 ```
 
-Replace the template placeholder with your actual ID. If you supply your own
-description with `gh pr create --body` or `--body-file`, include the line there
-too. Keep GitHub issue links such as `Closes #123` on a separate line.
+Replace `<bead_id>` with the full ID from the tracker that
+`mavaali-reviewer` can read. If you have both a local `daftari-*` issue and a
+shared `mavaali-beads-*` issue, put the shared ID first. Check the issue with
+`bd show <bead_id>` in that tracker and include acceptance criteria the
+reviewer can verify. If you only have a local ID, ask a maintainer to confirm
+the matching review issue. Changing the prefix won't create a matching issue.
+
+Keep GitHub issue links such as `Closes #123` on a separate line.
 
 For a larger feature, a short design note in `docs/plans/` is welcome — it makes
 review faster and records the reasoning behind the change.

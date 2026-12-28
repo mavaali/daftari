@@ -1,6 +1,8 @@
 Bead: `<bead_id>`
 
-<!-- Replace <bead_id> with the tracking ID for this change. Keep the line above on its own so mavaali-reviewer can pick up the PR. -->
+<!-- Use the real ID from the tracker mavaali-reviewer can read.
+     Check that the bead describes this change and its acceptance criteria.
+     Keep the Bead line above on its own. -->
 
 ## Summary
 
