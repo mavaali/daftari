@@ -222,6 +222,36 @@ describe("storage sync engine (#6)", () => {
   });
 
   it.skipIf(process.platform === "win32")(
+    "restores an existing 3.20.1 backing with a literal backslash and an ordinary file",
+    async () => {
+      // Freeze the v1 keys independently of syncVault. An upgrade must read old backups.
+      const name = "planning\\Q4.md";
+      const manifest = {
+        version: 1,
+        files: {
+          [name]: "64b73cc6b3ddc113cd0ee202cbb0cc51d658a81a2b4aeaab97920d469f237933",
+          "readme.md": "9d30855a2ada542760d1a9de78920f0e1ed6b45c2aa1780ecd90ecfe48994c20",
+        },
+        ownerOnly: [name],
+      };
+      expect((await backend.put("tree/planning\\Q4.md", Buffer.from("# Q4\n"))).ok).toBe(true);
+      expect((await backend.put("tree/readme.md", Buffer.from("# Readme\n"))).ok).toBe(true);
+      expect(
+        (await backend.put("meta/manifest.json", Buffer.from(JSON.stringify(manifest)))).ok,
+      ).toBe(true);
+
+      const target = join(backing, "restored");
+      const restored = await restoreVault(target, backend);
+      if (!restored.ok) throw restored.error;
+      expect(restored.value.restored).toBe(2);
+      expect(readFileSync(join(target, name), "utf8")).toBe("# Q4\n");
+      expect(statSync(join(target, name)).mode & 0o777).toBe(0o600);
+      expect(existsSync(join(target, "planning", "Q4.md"))).toBe(false);
+      expect(readFileSync(join(target, "readme.md"), "utf8")).toBe("# Readme\n");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
     "round-trips a literal backslash separately from the corresponding directory on POSIX",
     async () => {
       const name = "notes\\a.md";
