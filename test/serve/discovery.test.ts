@@ -280,9 +280,9 @@ describe("serve OAuth discovery (RFC 9728 + RFC 6750 challenge)", () => {
     },
   );
 
-  it.each(["bearer", "bEaReR"])("accepts a valid JWT with the %s scheme", async (scheme) => {
+  it.each(["bearer ", "bEaReR ", "BEARER   "])("accepts a valid JWT after %j", async (prefix) => {
     const token = await f.signJwt("alice@example.com", RESOURCE);
-    const res = await listTools(f, "/mcp", `${scheme} ${token}`);
+    const res = await listTools(f, "/mcp", `${prefix}${token}`);
     expect(res.status).toBe(200);
   });
 

@@ -345,8 +345,9 @@ export function matchToken(presented: string, tokens: ResolvedToken[]): Resolved
 function bearerFrom(req: IncomingMessage): string | null {
   const header = req.headers.authorization;
   if (typeof header !== "string") return null;
-  const m = /^Bearer\s+(.+)$/i.exec(header);
-  return m ? (m[1] as string) : null;
+  const prefix = /^Bearer\s+/i.exec(header);
+  if (!prefix || prefix[0].length === header.length) return null;
+  return header.slice(prefix[0].length);
 }
 
 // Board-login cookie names (bead 7q9). The CSRF cookie is deliberately NOT
