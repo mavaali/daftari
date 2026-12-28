@@ -752,9 +752,30 @@ resembling an all-current graph.</li>
 progression. <code>vault_promote</code> and <code>vault_deprecate</code> move documents along it;
 promotion is gated on complete frontmatter and the <code>promote</code> permission.</li>
 </ul>
+<p>A full local <code>vault_read</code> with a <code>run_id</code> records the exact revision it served.
+When that run writes another document, each compiled input carries the time
+and version of the read. The save time groups the inputs. Search snippets and
+the written document itself are excluded. An observed input proves the run
+read it. The author still has to identify what the decision relied on.</p>
+<p>Different revisions of one input in the same run, a missing revision, or a
+historical save-time snapshot leave the read unconfirmed. Such an edge is
+<code>pending-unchecked</code> unless a later change can be demonstrated. A single
+observed version lets the same classifier detect a change either before or
+after save. Normalizing line endings for comparison leaves the exact version
+token intact. A fresh run that rereads the evidence can establish a new
+baseline. No process rewrites historical logs or the dependent document.</p>
 <p>The other three are where the curation engine does its real thinking, and each
 earns its own section below.</p>
 <h4 id="tensions">Tensions</h4>
+<p>A live <code>vault_assert</code> and approval of a proposal created by <code>vault_assert</code>
+record the same new conflicting pairs under the asserting principal. The
+server marks an assertion on the queued action outside the editable diff.
+Generic writes, old unmarked proposals, rejected proposals and simulations
+do not create positional tensions through this path. Approval publishes a
+contribution. Only consolidation records an organizational view. If the
+write lands but the tension log fails, the result carries <code>tension_error</code>.
+Inspect the position and <code>vault_lint</code> position integrity before any repair.
+Replaying the write could supersede the newly published position.</p>
 <p>When two documents contradict each other, <code>vault_tension_log</code> records the
 contradiction — both sources, both claims — with status <code>unresolved</code>. It
 records; it does not resolve. That refusal is the whole point: a contradiction

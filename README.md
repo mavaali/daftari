@@ -2,16 +2,45 @@
 
 [![CI](https://github.com/mavaali/daftari/actions/workflows/ci.yml/badge.svg)](https://github.com/mavaali/daftari/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/daftari.svg)](https://www.npmjs.com/package/daftari) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Give your agents a shared memory you can inspect.** Daftari is an open-source
-Model Context Protocol (MCP) server for a folder of Markdown files. An agent
-can find an answer, cite the evidence, and tell you who disagrees. The files
-and their Git history stay with you when you change models.
+**Rent the brain. Own the memory.**
 
-[**Create a vault**](#five-minute-quickstart) ·
+Daftari is memory for AI agents. Each belief in it records how sure it is:
+its sources, a confidence grade, and whether it was stated directly or
+inferred, so your agent can see which is which before it acts.
+
+When two memories disagree, merging them hands your agent a clean story that
+isn't true. Daftari doesn't merge. When a disagreement is logged, or two
+agents or people take opposite sides on a claim, it becomes an open tension
+with both sides readable, and it stays open until someone settles it on
+purpose.
+
+It's all plain markdown in Git on your disk, with no account and no hosted
+service. Claude Desktop, Claude Code, or any MCP client reads and writes the
+same vault.
+
+```bash
+npx daftari --init ./my-vault
+```
+
+[**Connect your MCP client**](#five-minute-quickstart) ·
 [**Read the guides**](https://daftari.dev/docs/) ·
 [**Try Berlin Bureau**](https://daftari.dev/berlin.html) ·
 [**Watch the 46-second quickstart**](site/media/helios.mp4) ·
 [Transcripts](docs/walkthroughs.md)
+
+- **Graded in the file.** Grades live in each belief's frontmatter, readable
+  in any editor. Drafts and canonical knowledge are separate states, with an
+  explicit promotion step between them.
+- **Contested, not merged.** A contested claim drops to low confidence until
+  one position is ratified as the settled view. Recency never wins by default.
+- **A ledger, not an overwrite.** A replaced belief points to what replaced
+  it, so an agent that reads the stale one is sent to the current one.
+- **Rebuildable.** The markdown is the source of truth; the search index
+  rebuilds from it.
+
+[Hear *Daftari* in Urdu](site/media/daftari.mp3). The name comes from
+[دَفْتَری (*daftarī*)](https://www.rekhtadictionary.com/meaning-of-daftarii), a ledger-keeper.
+The ledger preserves each correction.
 
 <a href="https://daftari.dev/berlin.html"><img src="site/assets/ledger.webp" width="510" alt="An open ledger unfolds into a Berlin street. Explore Berlin Bureau."></a>
 
@@ -25,15 +54,13 @@ settles what to do tonight and leaves the dispute open.
 [watch the briefing](site/media/berlin.mp4). Then run the example to see
 how reading one report exposes the other through `vault_read`.
 
-[Hear *Daftari* in Urdu](site/media/daftari.mp3). The name comes from
-[دَفْتَری (*daftarī*)](https://www.rekhtadictionary.com/meaning-of-daftarii), a record keeper.
-
 ## Choose your path
 
 | I want to… | Start here |
 |---|---|
 | Investigate a contradiction without an install | [Berlin Bureau](https://daftari.dev/berlin.html) |
 | Create a vault and connect an MCP client | [Five-minute quickstart](#five-minute-quickstart) |
+| Search the team vault and submit a position from Obsidian Desktop | [Daftari for Obsidian](integrations/obsidian/README.md) |
 | Adopt an Obsidian vault or existing markdown wiki | [Adopt existing notes](docs/adoption.md) |
 | See how knowledge compounds instead of being repeatedly retrieved | [Worked example](docs/worked-example.md) |
 | Run the curation loop | [Curation workflow](docs/curation-workflow.md) |
@@ -286,6 +313,9 @@ main paths are:
 
 Integrations:
 
+- [Daftari for Obsidian Desktop](integrations/obsidian/README.md) connects to
+  `daftari serve`. Inspect the sources and dissent behind a decision, then
+  preview a contribution under your own identity. Your notes stay local.
 - [`integrations/langchain/`](integrations/langchain/) exposes Daftari tools as
   LangChain `BaseTool`s for LangGraph and `create_react_agent`.
 - [`packages/router/`](packages/router/) routes one MCP connection across

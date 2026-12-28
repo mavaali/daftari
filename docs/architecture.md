@@ -777,10 +777,34 @@ Three of its concerns are simple enough to state in a line:
   progression. `vault_promote` and `vault_deprecate` move documents along it;
   promotion is gated on complete frontmatter and the `promote` permission.
 
+A full local `vault_read` with a `run_id` records the exact revision it served.
+When that run writes another document, each compiled input carries the time
+and version of the read. The save time groups the inputs. Search snippets and
+the written document itself are excluded. An observed input proves the run
+read it. The author still has to identify what the decision relied on.
+
+Different revisions of one input in the same run, a missing revision, or a
+historical save-time snapshot leave the read unconfirmed. Such an edge is
+`pending-unchecked` unless a later change can be demonstrated. A single
+observed version lets the same classifier detect a change either before or
+after save. Normalizing line endings for comparison leaves the exact version
+token intact. A fresh run that rereads the evidence can establish a new
+baseline. No process rewrites historical logs or the dependent document.
+
 The other three are where the curation engine does its real thinking, and each
 earns its own section below.
 
 #### Tensions
+
+A live `vault_assert` and approval of a proposal created by `vault_assert`
+record the same new conflicting pairs under the asserting principal. The
+server marks an assertion on the queued action outside the editable diff.
+Generic writes, old unmarked proposals, rejected proposals and simulations
+do not create positional tensions through this path. Approval publishes a
+contribution. Only consolidation records an organizational view. If the
+write lands but the tension log fails, the result carries `tension_error`.
+Inspect the position and `vault_lint` position integrity before any repair.
+Replaying the write could supersede the newly published position.
 
 When two documents contradict each other, `vault_tension_log` records the
 contradiction — both sources, both claims — with status `unresolved`. It

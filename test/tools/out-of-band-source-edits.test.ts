@@ -2,7 +2,7 @@
 // used to read only Daftari's own provenance log, so a unit edited or deleted
 // directly on disk (Obsidian, git pull, an editor) kept reporting
 // `current: unchanged since baseline`. Each consumes edge now carries the
-// unit's content hash at compile time; a mismatch with no recorded Daftari
+// unit's content hash at read time; a mismatch with no recorded Daftari
 // write is an out-of-band change. A unit that is gone from disk is reported
 // as deleted to a reader who can read everything, and stays coarsened for a
 // restricted reader (#416/#217).
@@ -99,7 +99,7 @@ describe("out-of-band source edits (T06 finding 2)", () => {
     cleanupVault(vault);
   });
 
-  it("stamps the unit's compile-time content hash on the consumes edge", async () => {
+  it("stamps the unit's observed content hash on the consumes edge", async () => {
     await seedCompiled(vault);
     const edges = await listConsumesEdges(vault);
     if (!edges.ok) throw edges.error;
@@ -165,6 +165,12 @@ describe("out-of-band source edits (T06 finding 2)", () => {
       expect(up?.hidden_pending).toBe("none");
       expect(up?.banner).toContain("deleted");
       expect(up?.banner).not.toContain("outside your read scope");
+      const report = await vaultStaleness(vault, { artifact: ARTIFACT }, ADMIN);
+      if (!report.ok || report.value.mode !== "artifact")
+        throw new Error("expected artifact report");
+      expect(report.value.edges.find((e) => e.edge_class === "compiled")?.reason).toContain(
+        "deleted",
+      );
       expect(await receiptFlags(vault, ADMIN)).toContain("cites-broken-source");
     }
 
@@ -186,7 +192,7 @@ describe("out-of-band source edits (T06 finding 2)", () => {
     expect(up?.banner).not.toContain("deleted");
   }, 60_000);
 
-  it("an old baseline without a hash keeps today's behaviour", async () => {
+  it("reports uncertainty for a historical edge without a read revision", async () => {
     await seedCompiled(vault);
     // Strip unit_hash: the shape every edge minted before this change has.
     const lines = readFileSync(consumesPath(vault), "utf-8").trim().split("\n");
@@ -194,7 +200,13 @@ describe("out-of-band source edits (T06 finding 2)", () => {
       consumesPath(vault),
       `${lines
         .map((l) => {
-          const { unit_hash: _drop, ...rest } = JSON.parse(l) as Record<string, unknown>;
+          const {
+            unit_hash: _drop,
+            content_hash: _content,
+            read_version: _v,
+            read_ts: _ts,
+            ...rest
+          } = JSON.parse(l) as Record<string, unknown>;
           return JSON.stringify(rest);
         })
         .join("\n")}\n`,
@@ -203,8 +215,9 @@ describe("out-of-band source edits (T06 finding 2)", () => {
     await vaultReindex(vault);
 
     const up = await upstream(vault, ADMIN);
-    expect(up?.edges[0]?.staleness).toBe("current");
-    expect(up?.edges[0]?.reason).toBe("unchanged since baseline");
+    expect(up?.edges[0]?.staleness).toBe("pending-unchecked");
+    expect(up?.edges[0]?.reason).toContain("unknown");
+    expect(await receiptFlags(vault, ADMIN)).toContain("cites-unchecked-upstream");
   }, 60_000);
 
   it("an in-Daftari write still takes the provenance path", async () => {

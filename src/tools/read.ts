@@ -11,7 +11,7 @@ import {
   readableCollections,
 } from "../access/rbac.js";
 import { type DescribesPin, parseDescribesEntry } from "../audit/describes.js";
-import { unitHasher } from "../curation/consumes.js";
+import { nonBookkeepingHash, unitContentHash, unitHasher } from "../curation/consumes.js";
 import { computeDecay, type DecayState } from "../curation/decay.js";
 import {
   compiledUpstreamStaleness,
@@ -345,6 +345,10 @@ export async function vaultRead(
 
   const file = await readFile(resolved.value.absPath);
   if (!file.ok) return file;
+  // Anchor before asynchronous enrichment. Hash these same bytes once for
+  // both the version handed to the caller and the run's observation.
+  const readAt = new Date().toISOString();
+  const version = sha256Hex(file.value);
 
   const parsed = parseDocument(file.value);
   if (!parsed.ok) return parsed;
@@ -404,7 +408,15 @@ export async function vaultRead(
   await recordRead(vaultRoot, {
     tool: "vault_read",
     file: resolved.value.relPath,
-    ...(runId ? { run_id: runId } : {}),
+    timestamp: readAt,
+    ...(runId
+      ? {
+          run_id: runId,
+          version,
+          content_hash: nonBookkeepingHash(parsed.value),
+          ...(file.value.includes("\r\n") ? { unit_hash: unitContentHash(file.value) } : {}),
+        }
+      : {}),
     ...(access?.user != null ? { principal: access.user } : {}),
     ...(rows
       ? { broken_upstream: rows.filter((r) => r.staleness === "pending-broken").length }
@@ -480,6 +492,7 @@ export async function vaultRead(
     // which is byte-identical to a document with no compiled edges at all.
     if (rows && rows.length > 0) {
       const isVerifiable = (unit: string) => sourceVerifiable(db, access, unit);
+      const seesAll = !access || readableCollections(access.role) === undefined;
       const verifiedRows = staleCtx
         ? compiledUpstreamStaleness(
             resolved.value.relPath,
@@ -487,17 +500,14 @@ export async function vaultRead(
             staleCtx.provenance,
             isVerifiable,
             hashOf,
+            seesAll,
           )
         : rows;
       const {
         visible,
         hiddenPending,
       }: { visible: UpstreamStaleness[]; hiddenPending: HiddenDownstream } = access
-        ? splitUpstreamVisibility(
-            verifiedRows,
-            (unit) => sourceReadable(db, access, unit),
-            readableCollections(access.role) === undefined,
-          )
+        ? splitUpstreamVisibility(verifiedRows, (unit) => sourceReadable(db, access, unit), seesAll)
         : { visible: verifiedRows, hiddenPending: "none" };
       if (visible.length > 0 || hiddenPending !== "none") {
         const pendingBroken = visible.filter((r) => r.staleness === "pending-broken").length;
@@ -509,13 +519,17 @@ export async function vaultRead(
         if (pendingBroken > 0) {
           clauses.push(
             `${pendingBroken} compiled upstream input${pendingBroken === 1 ? " has" : "s have"} ` +
-              `changed incompatibly since this document was compiled — this content may predate them`,
+              `changed incompatibly since the evidence baseline. Check the source before relying on this document`,
+          );
+        }
+        if (visible.some((r) => r.staleness === "pending-unchecked")) {
+          clauses.push(
+            "An input could not be checked against the run's read. Review the source before relying on it",
           );
         }
         if (deleted > 0) {
           clauses.push(
-            `${deleted} upstream input${deleted === 1 ? " was" : "s were"} deleted from the ` +
-              `vault since this document was compiled`,
+            `${deleted} upstream input${deleted === 1 ? " is" : "s are"} deleted or unreadable on disk`,
           );
         }
         if (unverifiable - deleted > 0) {
@@ -715,7 +729,7 @@ export async function vaultRead(
     ...(ratifiedView ? { ratified_view: ratifiedView } : {}),
     ...(contestedInputs ? { contested_inputs: contestedInputs } : {}),
     anchors,
-    version: sha256Hex(file.value),
+    version,
   });
 }
 
@@ -1287,12 +1301,12 @@ export const DECAY_SCHEMA: Record<string, unknown> = {
   required: ["level", "reasons", "banner"],
 };
 
-// One classified upstream edge (#234). Only compiled edges can reach
-// pending-broken; the other classes park in pending-unchecked.
+// One compiled input (#234). An incomplete observation can stay unchecked.
 const UPSTREAM_EDGE_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
     unit: { type: "string" },
+    read_version: { type: "string", description: "Exact revision the run read, when unambiguous" },
     edge_class: { type: "string", enum: ["compiled", "declared", "earned"] },
     staleness: {
       type: "string",
@@ -1440,10 +1454,10 @@ export const readTools: ToolDefinition[] = [
       "document is fresh: 'decay' answers freshness, 'validity' answers " +
       "truth-in-the-world; null when the document authors no interval, which " +
       "means unknown and never 'always true'), an " +
-      "upstream_staleness report (#234 — per compiled input, whether it " +
-      "changed since this document was compiled and what tier 1 says about " +
-      "the pending change: current / pending-compatible / pending-broken; " +
-      "null when there is nothing to report), a structural report (#8 — " +
+      "upstream_staleness report (#234 — changes since the run read each " +
+      "compiled input, with current, pending-compatible, pending-broken, " +
+      "pending-unchecked or unverifiable status, null when there is " +
+      "nothing to report), a structural report (#8 — " +
       "orphan: nothing you can read links here or cites this in sources; retired_still_linked: " +
       "canonical docs still lean on this retired (deprecated/superseded) one; null when healthy), " +
       "any unresolved tensions involving the document (contested, same " +

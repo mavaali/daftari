@@ -22,8 +22,8 @@
 //                        Only this class is an incident.
 //   pending-unchecked  — upstream changed but the structure cannot decide
 //                        (declared claim / earned inference — the tier-2
-//                        residual), or the edge has no baseline to measure
-//                        from. Awaiting a judgment no cheap tier can give.
+//                        residual), or the observation is missing, ambiguous
+//                        or insufficient to verify a bookkeeping change.
 //
 // Tier-2 verdicts refine the residual (#232 tier 2): when a recorded
 // semantic verdict covers the pair's CURRENT change (judged_change_ts not
@@ -45,8 +45,8 @@
 // pending-unchecked until tier 2 exists.
 //
 // Baselines per class:
-//   compiled — the edge's compile_ts: the instant the run's snapshot of the
-//              unit became the artifact's input.
+//   compiled — the observed read time. Legacy compile_ts can still prove
+//              later changes but cannot confirm what the author read.
 //   declared — the artifact's own latest logged write: the last moment the
 //              author could have seen the cited unit. No provenance for the
 //              artifact → no baseline → pending-unchecked (never checked).
@@ -54,20 +54,16 @@
 //              survived a re-test.
 //
 // Out-of-band changes (T06): the provenance log only sees Daftari's own
-// writes. A compiled edge also carries the unit's content hash at compile
-// time (unit_hash), so when a UnitHasher is supplied the unit is re-hashed
-// from disk: no logged write but a different hash means the unit was edited
-// outside Daftari, and it runs the same tier-1 dispatch an in-Daftari write
-// does, over-approximating that every consumed field changed (the changed
-// fields are unknowable). A unit missing from disk is unverifiable with a
-// "deleted" reason. Edges without unit_hash (minted before it existed) keep
-// provenance-only detection. Known gap: once a Daftari write to the unit is
-// logged, the hash no longer isolates the out-of-band part, so a later
-// out-of-band edit on top of bookkeeping-only churn reads as that churn.
+// writes. New compiled edges carry the unit's hash at read time. When a
+// UnitHasher is supplied, compare the current file with the observation.
+// If a logged bookkeeping update could explain the difference, check the
+// non-bookkeeping content too. An unexplained mismatch runs tier-1 over all
+// consumed fields. Edges predating unit_hash retain provenance-only detection.
 
 import {
   type ConsumesEdge,
   forwardConsumes,
+  hasReadBaseline,
   listConsumesEdges,
   type UnitHasher,
 } from "./consumes.js";
@@ -90,6 +86,8 @@ export type EdgeStalenessClass =
 
 export interface UpstreamStaleness {
   unit: string;
+  // Present only when this compiled edge pins a single observed revision.
+  read_version?: string;
   edge_class: Tier1EdgeClass;
   staleness: EdgeStalenessClass;
   // ISO timestamp the classification measured change from; null when no
@@ -104,8 +102,7 @@ export interface UpstreamStaleness {
 // Reason on an unverifiable row whose unit is gone from disk. Only callers
 // who can read every collection (and the no-access operator) ever see it
 // named; a restricted reader gets the coarse hidden bucket (#416).
-export const SOURCE_DELETED_REASON =
-  "source deleted from the vault since this document was compiled";
+export const SOURCE_DELETED_REASON = "source deleted from the vault or no longer readable on disk";
 
 export interface UpstreamStalenessSummary {
   current: number;
@@ -147,23 +144,27 @@ function classifyEdge(input: {
   verdicts?: Tier2Verdict[];
   isVerifiable?: (unit: string) => boolean;
   unitHash?: UnitHasher;
+  canNameDeleted?: boolean;
 }): UpstreamStaleness {
-  const base = {
-    unit: input.unit,
-    edge_class: input.edgeClass,
-    baseline: input.baseline,
-  };
-  // Compiled edges only: the hash baseline is minted with the edge.
-  const onDiskHash = input.compiledEdge && input.unitHash ? input.unitHash(input.unit) : undefined;
-  const deleted = onDiskHash === null;
-  if (deleted || (input.isVerifiable && !input.isVerifiable(input.unit))) {
+  const identity = { unit: input.unit, edge_class: input.edgeClass, baseline: input.baseline };
+  const edge = input.compiledEdge;
+  const verifiable = !input.isVerifiable || input.isVerifiable(input.unit);
+  // A reindex drops a deleted unit. Only an unrestricted caller may
+  // distinguish that case from an unreadable or unindexed source.
+  const onDiskHash =
+    (verifiable || input.canNameDeleted) && edge ? input.unitHash?.(input.unit) : undefined;
+  if (!verifiable || onDiskHash === null) {
     return {
-      ...base,
+      ...identity,
       staleness: "unverifiable",
       changed_fields: [],
-      reason: deleted ? SOURCE_DELETED_REASON : "source not in your readable vault",
+      reason: onDiskHash === null ? SOURCE_DELETED_REASON : "source not in your readable vault",
     };
   }
+  const base = {
+    ...identity,
+    ...(edge && hasReadBaseline(edge) ? { read_version: edge.read_version } : {}),
+  };
   // The tier-2 residual: a covering semantic verdict decides what structure
   // could not. Consulted on BOTH pending-unchecked paths (no-baseline and
   // structurally-undecidable) — only the unit's CURRENT change counts; a
@@ -202,28 +203,52 @@ function classifyEdge(input: {
     );
   }
   const { changed, writes } = changedFieldsSince(input.provenance, input.unit, input.baseline);
-  const baselineHash = input.compiledEdge?.unit_hash;
-  if (
-    writes === 0 &&
-    input.compiledEdge &&
-    baselineHash &&
-    onDiskHash &&
-    onDiskHash !== baselineHash
-  ) {
+  const mismatch = edge?.unit_hash && onDiskHash && onDiskHash !== edge.unit_hash;
+  // A metadata-only write and an unlogged edit can happen together. Only
+  // suppress the mismatch if the served non-bookkeeping content still agrees.
+  let extraEdit = false;
+  if (mismatch && writes > 0 && changed.length === 0) {
+    const content = edge.content_hash && input.unitHash?.(input.unit, true);
+    if (!content) {
+      return {
+        ...base,
+        staleness: "pending-unchecked",
+        changed_fields: [],
+        reason: "Cannot verify whether bookkeeping alone explains the changed revision.",
+      };
+    }
+    extraEdit = content !== edge.content_hash;
+  }
+  if (mismatch && (writes === 0 || extraEdit)) {
+    // No logged content write explains the mismatch (including same-tick edits).
+    // As with any untracked content change, assume all consumed fields.
     const verdict = tier1Dispatch({
       unit: input.unit,
-      changedFields: input.compiledEdge.fields,
-      compiled: [input.compiledEdge],
+      changedFields: edge.fields,
+      compiled: [edge],
       declaredDependents: [],
       earnedDependents: [],
     })[0];
     return {
       ...base,
       staleness: verdict?.verdict === "unaffected" ? "pending-compatible" : "pending-broken",
-      changed_fields: contentChangedFields(input.compiledEdge.fields),
+      changed_fields: contentChangedFields(edge.fields),
       reason:
-        "changed outside Daftari since this document was compiled (content hash differs " +
-        `from the compile-time baseline, no Daftari write logged)${verdict ? ` — ${verdict.reason}` : ""}`,
+        "Content differs from the baseline without a later logged content write. " +
+        "The source may have changed outside Daftari or in the same clock tick.",
+    };
+  }
+  if (edge && !hasReadBaseline(edge) && changed.length === 0) {
+    // An unchanged save-time snapshot says nothing about what the writer
+    // saw. Retain proof of a later change when available.
+    return {
+      ...base,
+      staleness: "pending-unchecked",
+      changed_fields: [],
+      reason:
+        edge.read_issue === "multiple"
+          ? "The run read multiple revisions. Review the source in a fresh run."
+          : "The source revision read by this run is unknown. Review it in a fresh run.",
     };
   }
   if (writes === 0) {
@@ -295,6 +320,7 @@ export function compiledUpstreamStaleness(
   provenance: ProvenanceEntry[],
   isVerifiable?: (unit: string) => boolean,
   unitHash?: UnitHasher,
+  canNameDeleted = false,
 ): UpstreamStaleness[] {
   return forwardConsumes(consumes, artifact)
     .filter((e) => e.unit !== artifact)
@@ -303,11 +329,12 @@ export function compiledUpstreamStaleness(
         artifact,
         unit: e.unit,
         edgeClass: "compiled",
-        baseline: e.compile_ts,
+        baseline: hasReadBaseline(e) ? e.read_ts : e.compile_ts,
         provenance,
         compiledEdge: e,
         isVerifiable,
         unitHash,
+        canNameDeleted,
       }),
     );
 }
@@ -327,6 +354,7 @@ export function upstreamStaleness(input: {
   verdicts?: Tier2Verdict[];
   isVerifiable?: (unit: string) => boolean;
   unitHash?: UnitHasher;
+  canNameDeleted?: boolean;
 }): UpstreamStaleness[] {
   const rows = compiledUpstreamStaleness(
     input.artifact,
@@ -334,6 +362,7 @@ export function upstreamStaleness(input: {
     input.provenance,
     input.isVerifiable,
     input.unitHash,
+    input.canNameDeleted,
   );
 
   // Declared baseline: the artifact's own latest landed write.

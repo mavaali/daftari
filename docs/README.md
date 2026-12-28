@@ -22,6 +22,7 @@ To keep playing after Berlin, [try a game-master case](../examples/berlin-bureau
 |---|---|
 | Create a vault, connect a client, and complete the document lifecycle | [Getting started](getting-started.md) |
 | See one answer compound across three writes | [Worked example](worked-example.md) |
+| Search the team vault and submit a position from Obsidian Desktop | [Daftari for Obsidian](../integrations/obsidian/README.md) |
 | Adopt an Obsidian vault or existing markdown wiki | [Adopting existing notes](adoption.md) |
 | Add project-specific frontmatter safely | [Schema extensions](schema-extensions.md) |
 

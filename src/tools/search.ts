@@ -267,6 +267,7 @@ async function annotateAndLogServedHits(
         staleCtx.provenance,
         isVerifiable,
         hashOf,
+        seesAll,
       );
       // `db` is the caller's already-open index handle — the same one the
       // other RBAC enrichments (resolveCurrentSource, contestedFor) read.
@@ -276,6 +277,10 @@ async function annotateAndLogServedHits(
       const visibleBroken = visible.filter((r) => r.staleness === "pending-broken").length;
       const brokenBucket = bucketHiddenDownstream(visibleBroken);
       if (brokenBucket !== "none") hit.pendingBrokenUpstream = brokenBucket;
+      const unchecked = bucketHiddenDownstream(
+        visible.filter((r) => r.staleness === "pending-unchecked").length,
+      );
+      if (unchecked !== "none") hit.pendingUncheckedUpstream = unchecked;
       if (hiddenPending !== "none") hit.hiddenPendingUpstream = hiddenPending;
       const visibleUnverifiable = visible.filter((r) => r.staleness === "unverifiable").length;
       const unverifiableBucket = bucketHiddenDownstream(visibleUnverifiable);
@@ -1432,6 +1437,12 @@ const hybridHitSchema = {
       description:
         "Coarse bucket of pending-broken compiled upstream edges the caller can read. " +
         "Absent = none. Never an exact count.",
+    },
+    pendingUncheckedUpstream: {
+      type: "string",
+      enum: ["some", "many"],
+      description:
+        "Visible compiled inputs whose observed revision needs review. Absent when none.",
     },
     hiddenPendingUpstream: {
       type: "string",

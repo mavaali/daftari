@@ -1,0 +1,9 @@
+{
+  "id": "daftari",
+  "name": "Daftari",
+  "version": "0.1.1",
+  "minAppVersion": "1.12.0",
+  "description": "Search your team's knowledge, inspect evidence and dissent, and submit a position to a Daftari server.",
+  "author": "Mihir Wagle",
+  "isDesktopOnly": true
+}

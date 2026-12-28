@@ -78,6 +78,23 @@ describe("consumes graph (#233)", () => {
     expect(current[0]?.run_id).toBe("run-2");
   });
 
+  it("keeps only the last run's inputs when two saves share a clock tick", async () => {
+    const timestamp = "2026-07-01T00:00:00.000Z";
+    for (const runId of ["old", "new"]) {
+      for (const path of ["terms", "policy"]) {
+        await recordRead(vault, { tool: "vault_read", file: `${runId}/${path}.md`, run_id: runId });
+      }
+      await mintConsumesEdges(vault, { artifact: "out.md", runId, timestamp });
+    }
+    const all = await listConsumesEdges(vault);
+    if (!all.ok) throw all.error;
+    expect(all.value).toHaveLength(4);
+    expect(currentConsumesEdges(all.value).map((e) => e.unit)).toEqual([
+      "new/terms.md",
+      "new/policy.md",
+    ]);
+  });
+
   it("forward and reverse queries walk the current compile", async () => {
     await recordRead(vault, { tool: "vault_read", file: "pricing/shared.md", run_id: "run-1" });
     await mintConsumesEdges(vault, { artifact: "pricing/x.md", runId: "run-1" });

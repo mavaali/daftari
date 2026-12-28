@@ -114,6 +114,22 @@ const consumesEdgeSchema: Record<string, unknown> = {
     },
     run_id: { type: "string", description: "Trace/run identifier that minted the edge" },
     compile_ts: { type: "string", description: "ISO 8601 — when the write landed" },
+    read_ts: { type: "string", description: "When the run first read this revision" },
+    read_version: { type: "string", description: "Exact vault_read revision observed by the run" },
+    read_issue: {
+      type: "string",
+      enum: ["unversioned", "multiple"],
+      description: "Why this run could not establish a single observed revision",
+    },
+    content_hash: {
+      type: "string",
+      description: "Comparison hash excluding server bookkeeping fields",
+    },
+    unit_hash: {
+      type: "string",
+      description:
+        "Line-ending normalized comparison hash. Older edges may only have a save-time hash.",
+    },
   },
   required: ["artifact", "unit", "edge_type", "fields", "run_id", "compile_ts"],
 };
@@ -131,9 +147,9 @@ export const consumesTools: ToolDefinition[] = [
       "'unit' for the reverse query (which artifacts' current compiles " +
       "consumed this document — the dependents a change may break). " +
       "include_history: true returns every compile group ever minted for " +
-      "the anchor, not just the current one. Compiled edges are certain " +
-      "provenance (the run demonstrably read the unit), unlike declared " +
-      "sources or earned derives_from edges.",
+      "the anchor. A full read shows the run opened the unit. Only an " +
+      "unambiguous observation supplies read_version. Review older or " +
+      "ambiguous inputs before relying on them.",
     inputSchema: {
       type: "object",
       properties: {
