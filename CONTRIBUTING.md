@@ -57,21 +57,33 @@ focused on one change.
 3. Open a PR against `main`. Describe what changed and why, and include a test
    plan. CI must pass before merge.
 
-Start the PR description with a standalone line linking the change to its
-Beads issue. Keep this line when using `gh pr create --body` or `--body-file`.
+### Requesting a Beads review
+
+Start the PR description with a standalone line. Keep it when using
+`gh pr create --body` or `--body-file`.
 
 ```text
 Bead: `<bead_id>`
 ```
 
-Replace `<bead_id>` with the full ID from the tracker that
-`mavaali-reviewer` can read. If you have both a local `daftari-*` issue and a
-shared `mavaali-beads-*` issue, put the shared ID first. Check the issue with
-`bd show <bead_id>` in that tracker and include acceptance criteria the
-reviewer can verify. If you only have a local ID, ask a maintainer to confirm
-the matching review issue. Changing the prefix won't create a matching issue.
+1. Replace the placeholder with the shared review ID (`mavaali-beads-*`) if
+   you have one. If you only have a local `daftari-*` ID, start with that.
+   List concrete acceptance criteria in the PR so the reviewer can check
+   each outcome. Keep GitHub issue links on separate lines.
+2. Ask a maintainer to DM **Mavaali** in Slack with the PR link. A GitHub
+   review request alone doesn't create a shared review bead. Maintainers
+   can use this message:
 
-Keep GitHub issue links such as `Closes #123` on a separate line.
+   > Please review [PR URL]. Reuse the matching shared bead or create one
+   > from the PR's acceptance criteria if none exists. Put its Bead line
+   > first, preserve any local Bead line, and run the independent review
+   > as `mavaali-reviewer`. Reply with the bead ID and verdict.
+
+3. Verify the PR description starts with the returned shared ID. Keep any
+   local ID on its own line below it. Never guess an ID by changing its
+   prefix. Check the PR for a verdict from `mavaali-reviewer` on
+   the latest commit. A pending request or passing CI alone doesn't confirm
+   that the review ran.
 
 For a larger feature, a short design note in `docs/plans/` is welcome — it makes
 review faster and records the reasoning behind the change.

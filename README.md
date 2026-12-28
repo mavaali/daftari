@@ -295,7 +295,7 @@ classes; tool handlers return `Result<T, Error>` rather than throwing; tests
 mirror the `src/` structure.
 
 Before opening a PR, see [Pull requests](CONTRIBUTING.md#pull-requests)
-for the Beads ID the reviewer needs.
+for the Bead line, acceptance criteria, and Slack review request.
 
 ## Privacy and license
 

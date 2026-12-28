@@ -1,8 +1,9 @@
 Bead: `<bead_id>`
 
-<!-- Use the real ID from the tracker mavaali-reviewer can read.
-     Check that the bead describes this change and its acceptance criteria.
-     Keep the Bead line above on its own. -->
+<!-- Replace the placeholder with the shared review bead ID if available.
+     If you only have a local ID, use it for now. List acceptance criteria
+     under Summary and ask a maintainer to request review from Mavaali in Slack.
+     See CONTRIBUTING.md → Pull requests. -->
 
 ## Summary
 
