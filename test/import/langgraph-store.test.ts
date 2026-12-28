@@ -246,6 +246,19 @@ describe("applyPlan", () => {
     expect(log).toContain("import(langgraph-store): 2 memories from v1");
   });
 
+  it.each(["./langgraph", "langgraph/"])(
+    "normalizes %s and skips unrelated malformed notes",
+    async (collection) => {
+      const vault = makeVault();
+      const opts = makeOpts(vault, { collection });
+      mkdirSync(join(vault, "langgraph"));
+      writeFileSync(join(vault, "langgraph", "other.md"), "---\ntitle: [\n---\n");
+      const plan = deriveNotes([makeRow()], opts);
+      expect((await applyPlan(plan, opts)).ok).toBe(true);
+      expect(existsSync(join(vault, plan.notes[0].relPath))).toBe(true);
+    },
+  );
+
   it("rejects duplicate destinations before writing any files", async () => {
     const vault = makeVault();
     const opts = makeOpts(vault);

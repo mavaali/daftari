@@ -194,7 +194,7 @@ If multiple existing notes claim the same source, a matching note has
 ambiguous provenance, or a destination belongs to another document, import
 stops before writing. Reconcile conflicting notes before retrying. Keep the
 import tags, source reference, and provenance section intact so future imports
-can recognize legacy notes. The vault ignore list applies to legacy and new destinations. Repair malformed YAML in the target collection before importing. Symlink destinations are rejected. Validation happens before writes;
+can recognize legacy notes. The vault ignore list applies to legacy and new destinations. Repair malformed YAML in matching imported notes before retrying. Symlink destinations are rejected. Validation happens before writes;
 this does not provide rollback after a runtime filesystem or commit failure.
 
 ## Adoption checklist

@@ -433,7 +433,10 @@ export async function prepareImportPlan(
   ignore: readonly string[] = [],
 ): Promise<Result<ImportPlan>> {
   try {
-    const collection = importDestination(opts.vaultRoot, opts.collection);
+    const collection = importDestination(
+      opts.vaultRoot,
+      join(opts.collection, ".").replace(/\/$/, ""),
+    );
     if (!collection.ok) return collection;
     const listed = await listFiles(collection.value.absPath);
     if (!listed.ok) return listed;
@@ -442,14 +445,29 @@ export async function prepareImportPlan(
     for (const relativePath of listed.value) {
       const path = join(opts.collection, relativePath);
       const target = importDestination(opts.vaultRoot, path);
-      if (!target.ok) return target;
-      const parsed = parseDocument(await readFile(target.value.absPath, "utf8"));
-      if (!parsed.ok) return parsed;
-      existingBodies.set(target.value.relPath, parsed.value.content);
+      // Only regular imported documents can supply a legacy destination.
+      // Actual write targets are checked independently below.
+      if (!target.ok || !lstatSync(target.value.absPath).isFile()) continue;
+      const raw = await readFile(target.value.absPath, "utf8");
+      if (!raw.includes("langgraph-import")) continue;
+      const parsed = parseDocument(raw);
+      if (!parsed.ok) {
+        if (
+          plan.notes.some(
+            (note) =>
+              raw.includes(note.sourceRef) ||
+              (note.legacySourceRef && raw.includes(note.legacySourceRef)),
+          )
+        ) {
+          return err(new Error(`cannot verify existing import ${path}: ${parsed.error.message}`));
+        }
+        continue;
+      }
       const { sources, tags } = parsed.value.raw;
       if (!Array.isArray(tags) || !tags.includes("langgraph-import")) continue;
       if (!Array.isArray(sources) || sources.length !== 1 || typeof sources[0] !== "string")
         continue;
+      existingBodies.set(target.value.relPath, parsed.value.content);
       const paths = existingByRef.get(sources[0]) ?? [];
       paths.push(target.value.relPath);
       existingByRef.set(sources[0], paths);
@@ -484,7 +502,7 @@ export async function prepareImportPlan(
         continue;
       }
       byPrefix[note.namespace] = (byPrefix[note.namespace] ?? 0) + 1;
-      if (!relPath.startsWith(`${opts.collection}/`) || !relPath.endsWith(".md")) {
+      if (!relPath.startsWith(`${collection.value.relPath}/`) || !relPath.endsWith(".md")) {
         return err(new Error(`invalid import destination: ${relPath}`));
       }
       const target = importDestination(opts.vaultRoot, relPath);
