@@ -1,10 +1,16 @@
 ---
 title: "Assessment: AMBER bona fides"
+domain: accumulation
+collection: assessments
+status: draft
+confidence: low
+created: 1971-04-13
+updated: 1971-04-18
+updated_by: human:analyst
+provenance: inferred
 sources:
   - "field-reports/fr-014-nightingale-amber-genuine.md"
 source_reliability: "B2"
-created: 1971-04-13
-updated: 1971-04-18
 curation: working
 single_source: true
 triggered_by: "Station Chief cable 1971-04-11 — assess AMBER defection bona fides"

@@ -1,0 +1,299 @@
+<!doctype html>
+<!-- Generated from docs/getting-started.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your first answer with Daftari · Daftari</title>
+  <meta name="description" content="How does Helios bill us? Can we predict next month&#x27;s spend?">
+  <link rel="canonical" href="https://daftari.dev/docs/getting-started.html">
+  <meta property="og:title" content="Your first answer with Daftari · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html" aria-current="page">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html">Obsidian Desktop</a><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Start here
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/getting-started.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="your-first-answer-with-daftari">Your first answer with Daftari</h1>
+<p>How does Helios bill us? Can we predict next month's spend?</p>
+<p>A fresh vault contains enough evidence for one answer. In the next five minutes,
+you'll find the source, check the unanswered question, and give a second agent
+something useful to read.</p>
+<p><a href="../media/helios.mp4" data-film="helios">Watch the 46-second walkthrough</a> ·
+<a href="walkthroughs.html#your-first-vault">Read the transcript</a> ·
+<a href="../berlin.html">Try Berlin Bureau without installing</a></p>
+<h2 id="1-create-a-practice-vault">1. Create a practice vault</h2>
+<p>You'll need Node.js 20.9 or newer, npm with <code>npx</code>, and Git. Run this in a
+terminal from a directory where you want to keep the practice files.</p>
+<pre><code class="hljs language-bash">npx daftari --init ./my-vault
+</code></pre>
+<p>Use a new or empty folder. Already have notes? Start with
+<a href="adoption.html">adopting a vault</a> instead. First use can take longer while npm
+installs the package and the local embedding model downloads.</p>
+<p>Look for <strong>3 markdown documents</strong> in the output. Copy the absolute path after
+<code>Scaffolded a new Daftari vault at</code>. Open that folder in any text editor.</p>
+<pre><code class="hljs language-text">my-vault/
+  pricing/helios-consumption-pricing.md
+  competitive-intel/aurora-pipelines-overview.md
+  moonshot/zero-config-ingestion.md
+  _drafts/
+  .daftari/config.yaml
+  .daftari/index.db
+</code></pre>
+<p>The three products are fictional. The Markdown files hold the knowledge.
+Daftari initializes a local Git history and builds a disposable SQLite search
+index. Running <code>--init</code> without a path uses <code>./daftari-vault</code>.</p>
+<h2 id="2-connect-one-client">2. Connect one client</h2>
+<p>Choose one setup below. Replace <code>/absolute/path/to/my-vault</code> with the path
+from step 1. Let the client launch Daftari over standard input and output
+(stdio). Running a second stdio server can interrupt the first.</p>
+<p>These examples give you the <code>admin</code> role <strong>in the practice vault</strong> so you
+can try promotion. For a shared vault, use a role with just the permissions
+you need. The <a href="deployment.html#configure-roles">access guide</a> explains why.</p>
+<h3 id="claude-desktop">Claude Desktop</h3>
+<p>Open <a href="https://modelcontextprotocol.io/docs/develop/connect-local-servers">Claude Desktop's configuration</a>.
+On macOS the file is <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>.
+On Windows use <code>%APPDATA%\Claude\claude_desktop_config.json</code>. Merge the
+<code>daftari</code> entry into any existing <code>mcpServers</code> object. Escape Windows
+backslashes in JSON, for example <code>C:\\Users\\me\\my-vault</code>.</p>
+<pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"mcpServers"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">"daftari"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">"command"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"npx"</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">"args"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">"-y"</span><span class="hljs-punctuation">,</span> <span class="hljs-string">"daftari@latest"</span><span class="hljs-punctuation">,</span> <span class="hljs-string">"--vault"</span><span class="hljs-punctuation">,</span> <span class="hljs-string">"/absolute/path/to/my-vault"</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">"--user"</span><span class="hljs-punctuation">,</span> <span class="hljs-string">"me"</span><span class="hljs-punctuation">,</span> <span class="hljs-string">"--role"</span><span class="hljs-punctuation">,</span> <span class="hljs-string">"admin"</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<h3 id="codex">Codex</h3>
+<p>Add this server to <a href="https://developers.openai.com/codex/mcp/">Codex's MCP configuration</a>
+in <code>~/.codex/config.toml</code>. If the table already exists, edit it in place.</p>
+<pre><code class="hljs language-toml"><span class="hljs-section">[mcp_servers.daftari]</span>
+<span class="hljs-attr">command</span> = <span class="hljs-string">"npx"</span>
+<span class="hljs-attr">args</span> = [
+  <span class="hljs-string">"-y"</span>, <span class="hljs-string">"daftari@latest"</span>, <span class="hljs-string">"--vault"</span>, <span class="hljs-string">"/absolute/path/to/my-vault"</span>,
+  <span class="hljs-string">"--user"</span>, <span class="hljs-string">"me"</span>, <span class="hljs-string">"--role"</span>, <span class="hljs-string">"admin"</span>
+]
+</code></pre>
+<h3 id="check-the-connection">Check the connection</h3>
+<p>Restart the client. Look for <code>vault_search</code> and <code>vault_read</code> in its tool list.
+A separate <a href="agent-plugin.html">plugin install</a> can start with an empty vault.
+Use the folder created in step 1 for this exercise.</p>
+<h2 id="3-find-the-answer-and-the-gap">3. Find the answer and the gap</h2>
+<p>Ask your agent this question.</p>
+<blockquote>
+<p>Search my Daftari vault for Helios. Read the pricing note and cite its path.
+How are we billed? Can we forecast next month's spend for a spiky workload?
+Tell me what the note leaves open.</p>
+</blockquote>
+<p>Your agent should make the following two MCP calls. The first line of each
+block names the tool. The JSON below it is the input. These are <strong>not shell
+commands</strong>.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_search</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"query"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Helios"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_read</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-consumption-pricing.md"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Search rank can change as the vault grows. A retired note can rank first.
+Check the path and status, then open the same file in your editor.</p>
+<h3 id="inspect-the-pricing-note">Inspect the pricing note</h3>
+<p>You can check the two questions before installing Daftari. Here’s the
+Markdown body of <code>pricing/helios-consumption-pricing.md</code> from a new vault.</p>
+<pre><code class="hljs language-markdown"><span class="hljs-section"># Helios Consumption Pricing (Compute Credit Model)</span>
+
+Helios is a fictional platform used here as an example. It bills in compute
+credits — a normalized compute-hour unit whose rate varies by workload tier.
+
+<span class="hljs-section">## Questions Answered</span>
+<span class="hljs-bullet">-</span> What is the unit of consumption billing?
+
+<span class="hljs-section">## Questions Raised</span>
+<span class="hljs-bullet">-</span> How predictable is monthly spend for spiky, agent-driven workloads?
+</code></pre>
+<p>The YAML above this text records the note’s status, confidence and
+review interval. Compare the agent’s answer with those fields and the body.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Check What the file supports"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What the file supports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billing unit</td>
+<td>Helios bills in compute credits. The rate varies by workload tier.</td>
+</tr>
+<tr>
+<td>Standing</td>
+<td>The pricing note is <code>canonical</code> with <code>high</code> confidence and a 45-day review interval.</td>
+</tr>
+<tr>
+<td>Forecast</td>
+<td><strong>Still open.</strong> The note asks about spiky workloads under “Questions Raised”. It gives no monthly estimate.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A confident description of the billing unit is compatible with an unanswered
+forecast. A dollar amount here would be invented.</p>
+<h2 id="4-save-a-draft">4. Save a draft</h2>
+<p>Give the next reader a short billing note that points back to the evidence.</p>
+<blockquote>
+<p>Write a low-confidence draft at pricing/helios-billing-check.md. Explain
+the billing unit, cite the source file, and leave the forecast open.</p>
+</blockquote>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_write</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-billing-check.md"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:practice"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"frontmatter"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">"title"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Helios billing check"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"domain"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"accumulation"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"collection"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"status"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"draft"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"confidence"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"low"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"created"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2026-05-17"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"provenance"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"synthesized"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"sources"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"pricing/helios-consumption-pricing.md"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"questions_answered"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"How does Helios bill us?"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"questions_raised"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"What usage should we budget for next month?"</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"body"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"# Helios billing check\n\n[Helios pricing](helios-consumption-pricing.md) bills in compute credits at a rate that varies by workload tier. We still need a workload trace to forecast usage.\n"</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<p>The date belongs to the fictional example. For your own work use the actual
+creation date. Daftari stamps <code>updated</code> and <code>updated_by</code>. Check the new file
+on disk, the validation report and the write result's <code>committed</code> and
+<code>indexUpdated</code> fields. A missing commit or index update needs attention even
+when the file is present.</p>
+<h2 id="5-review-promote-and-retire">5. Review, promote and retire</h2>
+<p>Run the linter. It reports issues across the vault, so a finding may concern
+another file. The default report summarizes each check. Page through the findings
+with <code>limit</code> and <code>offset</code>. For just one check, pass <code>{ "filter": "oldDrafts" }</code>.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_lint</span>
+<span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Read the draft and its source side by side. The billing sentence is supported.
+The budget question remains open. In this practice vault, promote <strong>only the
+note you just checked</strong>.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_promote</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-billing-check.md"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:practice"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Promotion requires a draft with valid frontmatter and explicit confidence.
+Your role needs both <code>promote: true</code> and write access to <code>pricing</code> for this
+example. The note becomes <code>canonical</code>. Its confidence stays <code>low</code> until
+someone changes it separately. The promotion grant also covers
+changes into and out of canonical status through writes, merges and other
+lifecycle tools. For a ratified action, the ratifier needs the grant.</p>
+<p>Now retire the practice note. There is no successor, so omit <code>superseded_by</code>.
+The original pricing file stays untouched.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_deprecate</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-billing-check.md"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"reason"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Practice exercise finished. Use the original Helios pricing note."</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:practice"</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<h2 id="6-check-the-history">6. Check the history</h2>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_provenance</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"filePath"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-billing-check.md"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Look for a creation, promotion and deprecation on the <strong>same path</strong>. The
+retired file is still readable. The provenance entries show how it got there.</p>
+<h2 id="if-the-result-looks-wrong">If the result looks wrong</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 2 · Symptom Check"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No Helios results</td>
+<td>Open the path from step 1. Confirm the pricing file exists and that the client points to the same folder.</td>
+</tr>
+<tr>
+<td>The server waits silently in a terminal</td>
+<td>A stdio server waits for an MCP client. Stop the manual process and let the configured client launch it.</td>
+</tr>
+<tr>
+<td>A tool is missing</td>
+<td>Check the vault's <code>tools.tier</code> and any exclusions. The full walkthrough needs <code>standard</code> or <code>full</code>.</td>
+</tr>
+<tr>
+<td>Access denied</td>
+<td>Check the role spelling and collection grants. Omitted <code>--role</code> uses the stdio <code>default_role</code>, which is <code>admin</code> in a new practice vault. An unknown role or no configured fallback gives guest access with no permissions.</td>
+</tr>
+<tr>
+<td>The index is out of date</td>
+<td>Close the client first. Rebuild with the command below, then reconnect.</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="hljs language-bash">npx daftari --vault ./my-vault --reindex
+</code></pre>
+<h2 id="next">Next</h2>
+<ul>
+<li><a href="worked-example.html">Work through an actual forecast</a> with two new observations.</li>
+<li><a href="berlin-bureau.html">Read two conflicting reports</a> and decide which conclusion you can defend.</li>
+<li><a href="curation-workflow.html">Act on a lint finding</a> or <a href="schema-extensions.html#structured-search-with-indexed_fields">search custom fields</a>.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/worked-example.html">Next · Build a forecast</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#1-create-a-practice-vault">1. Create a practice vault</a><a href="#2-connect-one-client">2. Connect one client</a><a href="#3-find-the-answer-and-the-gap">3. Find the answer and the gap</a><a href="#4-save-a-draft">4. Save a draft</a><a href="#5-review-promote-and-retire">5. Review, promote and retire</a><a href="#6-check-the-history">6. Check the history</a><a href="#if-the-result-looks-wrong">If the result looks wrong</a><a href="#next">Next</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

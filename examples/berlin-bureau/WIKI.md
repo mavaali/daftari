@@ -1,8 +1,16 @@
 # Daftari — Berlin Bureau
 
-> This file configures the wiki-maintainer skill for the Berlin Bureau knowledge base.
-> The machine-readable schema block below is the source of truth for the linter and engine.
-> Human prose sections document each folder and the multi-user primitives as spycraft.
+The block below describes the Bureau's editorial conventions for a wiki
+maintainer. Daftari reads its role and extension declarations from
+[config.yaml](.daftari/config.yaml). The seed indexes the case files and
+records the live tension separately. Folder headings, sign-off and the
+hold order are decisions for the fictional analysts.
+
+**Read the fields separately.** A `canonical` cable records exactly what a
+source reported. Its `confidence` describes the strength of the claim in
+the exercise. `source_reliability` preserves the Bureau's two-part grade.
+An analyst can faithfully record two reports that cannot both be true.
+[Start the case](README.md).
 
 ---
 
@@ -52,7 +60,7 @@ arbitrates. This is not a limitation of the system; it is the system.
 | `operations/` | initiative | Code-named operations, each with a case officer (owner) | An op file: GLASS CURTAIN, AMBER SIGNAL, HOLLOW KING |
 | `assets/` | entity | Human sources, couriers, suspected doubles, front organizations | The agent stable: NIGHTINGALE, CARTOGRAPHER, MAGPIE, WEATHERVANE |
 | `dossiers/` | topic | Subject files — persons, networks, locations, concepts | The subject file on defector AMBER |
-| `directives/` | decision | Station-chief approvals, go/no-go calls, rationale + who/when | AMBER SIGNAL exfiltration: go |
+| `directives/` | decision | Station-chief approvals, go/no-go calls, rationale + who/when | AMBER SIGNAL planning approved, execution on hold |
 | `assessments/` | synthesis | The compiled intelligence picture, source-graded and curation-tracked | AMBER bona fides: working → evergreen once corroborated |
 | `field-reports/` | raw source | Dated cables and debriefs, source-graded before ingestion | FR-014 (NIGHTINGALE, B2): AMBER is genuine |
 | `tensions/` | tension | Conflicting intelligence — daftari dual-layer, never auto-resolved | AMBER: genuine defector vs. Directorate dangle |
@@ -63,7 +71,7 @@ higher-level pages.
 
 ---
 
-## Multi-User Primitives — As Spycraft
+## How the Bureau reviews evidence
 
 ### Source Grading (Admiralty Code)
 
@@ -77,7 +85,7 @@ Examples: `B2` = usually reliable source, probably true. `C3` = fairly reliable,
 ### Verification Gate (working → evergreen)
 
 - `curation: working` — uncorroborated or single-source raw intelligence. Default for new pages.
-- `curation: evergreen` — corroborated by at least two independent sources, promoted by an analyst.
+- `curation: evergreen` — reviewed by an analyst, with corroboration or an explicit single-source exception.
 - `curation: deprecated` — superseded, burned, or retracted.
 
 ### Second-Source Sign-Off

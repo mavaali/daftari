@@ -1,0 +1,237 @@
+<!doctype html>
+<!-- Generated from docs/curation-workflow.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review a vault without losing the evidence · Daftari</title>
+  <meta name="description" content="A finding is a reason to look. A change needs a reason of its own. For a concrete example, open Berlin Bureau . The chief&#x27;s hold order tells you what to do tonight. It leaves the two d">
+  <link rel="canonical" href="https://daftari.dev/docs/curation-workflow.html">
+  <meta property="og:title" content="Review a vault without losing the evidence · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html">Obsidian Desktop</a><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html" aria-current="page">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Use a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/curation-workflow.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="review-a-vault-without-losing-the-evidence">Review a vault without losing the evidence</h1>
+<p>A finding is a reason to look. A change needs a reason of its own. For a
+concrete example, open <a href="berlin-bureau.html">Berlin Bureau</a>.
+The chief's hold order tells you what to do tonight. It leaves the two
+disagreeing cables on the review list.</p>
+<h2 id="the-loop-at-a-glance">The loop at a glance</h2>
+<ol>
+<li>Check vault health and choose one finding.</li>
+<li>Read the document, its sources and any contrary evidence.</li>
+<li>Make a specific, attributable change when the evidence supports it.</li>
+<li>Recheck the result. Leave unanswered questions and genuine disagreements visible.</li>
+</ol>
+<p>For a scheduled review queue, see <a href="operator-workflows.html#build-the-nightly-review-queue">operator workflows</a>.</p>
+<h2 id="1-trigger">1. Trigger</h2>
+<p>Start with <code>vault_status</code> for an overview. Use <code>vault_lint</code> for specific
+findings. It reports problems without editing documents. It can also mark
+expired staged actions in the review queue.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_status</span>
+<span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>
+</code></pre>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_lint</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"filter"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"staleFiles"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Use <code>{}</code> for a summary. The <code>counts</code> include findings even when a preview
+is empty. A filtered call returns up to 50 findings by default. Set
+<code>limit</code> to choose the page size and use the check's <code>nextOffset</code> as
+<code>offset</code> for the next page. For a filtered call, <code>limit: 0</code> returns the
+full staged and shadow lists.</p>
+<p>The report can include vault-wide health totals. For the actual visible disagreements use <code>vault_tension_triage</code>.
+Your role needs read access to both sides of a tension to see it.</p>
+<h2 id="2-triage-the-lint-report">2. Triage the lint report</h2>
+<p>These are common findings. Look at the evidence before touching a file.</p>
+<h3 id="2a-stalefiles-past-ttl-overdue-for-review">2a. <code>staleFiles</code> — past TTL, overdue for review</h3>
+<p>For each finding, <code>vault_read</code> the document (the response carries a <code>decay</code>
+assessment) and choose:</p>
+<ul>
+<li><strong>Still true?</strong> Re-verify the content and <code>vault_write</code> it back. Every write
+re-stamps <code>updated</code>, so this alone resets the staleness clock. To push the
+next review further out, also raise <code>ttl_days</code>.</li>
+<li><strong>No longer true?</strong> <code>vault_deprecate</code> it with a reason — and a <code>superseded_by</code>
+path if a newer document replaces it.</li>
+<li><strong>Can't decide?</strong> Leave it untouched. See the gotcha below.</li>
+</ul>
+<blockquote>
+<p><strong>Gotcha — do not "flag and forget" by writing into the file.</strong> It is
+tempting to append a <code>## Needs Review</code> section. Don't: <code>vault_append</code> (like
+every write tool) re-stamps <code>updated</code>, which resets the decay score and makes
+the document <em>drop off the next lint report</em> — the opposite of flagging it. A
+stale document the loop cannot resolve should be <strong>left stale on purpose</strong> so
+it keeps surfacing. The lint report itself is the review queue; escalate to a
+human through the loop's own output, not by mutating the document.</p>
+</blockquote>
+<h3 id="2b-olddrafts-drafts-unpromoted-past-30-days">2b. <code>oldDrafts</code> — drafts unpromoted past 30 days</h3>
+<p>A draft that has sat for over 30 days is either ready to promote or ready to
+abandon. <code>vault_read</code> it and decide — this feeds step 2d.</p>
+<h3 id="2c-stagnantlowconfidence-low-confidence-untouched-too-long">2c. <code>stagnantLowConfidence</code> — low confidence, untouched too long</h3>
+<p>A <code>confidence: low</code> document that has not improved in 30+ days. The loop should
+either <em>improve</em> it — research and <code>vault_write</code> with a higher confidence — or,
+if it is not worth the effort, <code>vault_deprecate</code> it. A document parked at low
+confidence forever is noise.</p>
+<h3 id="2d-promote-mature-drafts">2d. Promote mature drafts</h3>
+<p>For a draft you have reviewed, call <code>vault_promote</code>. This example uses the
+<a href="worked-example.html">forecast</a> just before its promotion step. A team can
+choose a minimum confidence as an editorial policy.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_promote</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:curator"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>To promote this draft, check that its frontmatter is complete and its
+confidence is explicit. The curator needs <code>promote: true</code> and write access
+to the document’s collection. If the call fails, address the reason in
+the response before trying again.</p>
+<h3 id="2e-orphanfiles-no-inbound-links-or-sources-citations">2e. <code>orphanFiles</code> — no inbound links or <code>sources</code> citations</h3>
+<p>A document no other document links to or cites in <code>sources</code> is disconnected
+knowledge. A backticked path doesn't count; the finding lists documents that
+name the orphan that way, which are the first places to look. <code>orphanSummary</code>
+counts what is left: <code>nothingRefers</code> is the documents with no reference of any
+kind. For each orphan:</p>
+<ul>
+<li><strong>Still relevant?</strong> Link it in. Add a wikilink to it from a related hub
+document (<code>vault_append</code> a "See also" line, or weave the link into prose), or
+list it in the <code>sources</code> of a document built from it.
+<code>vault_search_related</code> against the orphan's path finds good homes for the
+link.</li>
+<li><strong>No longer relevant?</strong> Retire it — <code>vault_deprecate</code> it, or <code>vault_write</code> it
+back with <code>status: archived</code> to keep it for the record without it counting as
+live knowledge.</li>
+</ul>
+<blockquote>
+<p>A missing inbound link or citation tells you nothing about how often someone reads the file.</p>
+</blockquote>
+<h3 id="2f-unansweredquestions-open-questions-nothing-answers">2f. <code>unansweredQuestions</code> — open questions nothing answers</h3>
+<p>A question in some document's <code>questions_raised</code> that no document lists under
+<code>questions_answered</code>. For each:</p>
+<ul>
+<li><strong>Answerable now?</strong> Write or extend the document that answers it, and add the
+question to that document's <code>questions_answered</code> (normalized text must match
+the raised phrasing for the check to clear it).</li>
+<li><strong>Genuinely open?</strong> Leave it. An open question is not a defect — it is the
+vault honestly marking its own edges. This check is a <em>coverage map</em>, not a
+list of bugs.</li>
+</ul>
+<hr>
+<h2 id="3-resolve-tensions">3. Resolve tensions</h2>
+<p>In the full tool tier, ask for the visible review queue.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_tension_triage</span>
+<span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Find the tension ID and open both paths with <code>vault_read</code>. For each claim,
+check which source supports it, when it applied and what else depends on it.
+The most recent report can be wrong. A decision to pause can leave both
+claims live.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · What you found How to record it"><table>
+<thead>
+<tr>
+<th>What you found</th>
+<th>How to record it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Evidence is insufficient</td>
+<td>Leave the tension open. Name the missing observation in the review.</td>
+</tr>
+<tr>
+<td>A successor actually replaces the old document</td>
+<td>Preserve the lineage with <code>vault_supersede</code> and record the resolution as <code>superseded</code>.</td>
+</tr>
+<tr>
+<td>A claim was wrong</td>
+<td>Make and verify the correction. Record <code>corrected</code> with the evidence.</td>
+</tr>
+<tr>
+<td>The team deliberately keeps both views on record</td>
+<td>Use <code>accepted</code> for an acknowledged, persistent disagreement. This closes the review.</td>
+</tr>
+<tr>
+<td>The supposed conflict was a false alarm</td>
+<td>Explain the distinction and use <code>invalid</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>vault_tension_log</code> records a new tension. <strong>Use <code>vault_tension_resolve</code>
+to close one.</strong> The server stamps the time and the connected identity.
+A resolution records a decision about the disagreement. Make any necessary
+document corrections separately. The log alone doesn't change the source
+documents.</p>
+<p>For example, suppose two usage reports initially seemed to describe the
+same run. You have since checked that the periods differ. Substitute the
+actual ID and path from your vault. This example does <strong>not</strong> describe the
+unresolved AMBER case.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_tension_resolve</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"id"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"tension-007"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"kind"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"invalid"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"rationale"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"The trace labels confirm these are different four-week periods."</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"references"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"pricing/helios-forecast.md"</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Verify the ID has left the live queue and re-read the documents. A missing
+or already resolved ID fails. Resolving a consolidation-loop tension requires
+<code>ratify</code>. Operators can also review the <a href="operator-workflows.html#decide-contradictions-in-tension-court">Tension Court docket</a>.</p>
+<h2 id="next">Next</h2>
+<ul>
+<li><a href="getting-started.html#6-check-the-history">Inspect a document's history</a>.</li>
+<li><a href="berlin-bureau.html">Trace the two reports in Berlin Bureau</a>.</li>
+<li><a href="operator-workflows.html">Review a vault as an operator</a>.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/integrations.html">Next · Connect sources</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#the-loop-at-a-glance">The loop at a glance</a><a href="#1-trigger">1. Trigger</a><a href="#2-triage-the-lint-report">2. Triage the lint report</a><a href="#3-resolve-tensions">3. Resolve tensions</a><a href="#next">Next</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

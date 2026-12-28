@@ -1,254 +1,144 @@
-# Worked example — compilation over retrieval
+# What should we budget for Helios?
 
-Daftari's thesis is that knowledge should **compile**: an agent synthesizes an
-answer once, writes it back as a durable document, and every later read starts
-from that compiled answer instead of re-deriving it. The README argues this.
-This document *shows* it — one document, three writes, getting better each
-time.
+A billing unit is easy to look up. A forecast needs evidence about the
+workload. Follow one saved answer across three writes, then inspect what a
+new agent can actually recover.
 
-The example uses the fictional **Helios** domain from the scaffold template, so
-you can follow along against a fresh vault:
+Start with the [practice vault](getting-started.md#1-create-a-practice-vault)
+and a connected MCP client with the practice `admin` role. Use a fresh
+`pricing/helios-forecast.md` path. The figures below are fictional observations
+supplied for this exercise. They are **not** in the starter vault.
 
-```bash
-npx daftari --init ./helios-vault
-npx daftari --vault ./helios-vault --user me --role admin
-```
+| When | New evidence | Defensible conclusion |
+| --- | --- | --- |
+| Before the exercise | Helios charges compute credits at tier-specific rates. | We know the unit. |
+| First run | Four weekly readings of 10, 10, 10 and 90 credits. | This run used 120 credits. One week accounts for 75%. |
+| Repeat run | Four weekly readings of 10, 10, 10 and 30 credits. | This run used 60. The two totals differ by a factor of two. |
+| Review | A human checks both sums and the wording. | Publish the observed range. Leave next month's bill open. |
 
-The scaffolded `pricing/helios-consumption-pricing.md` already raises an open
-question:
+## Before writing, read the source
 
-> ## Questions Raised
-> - How predictable is monthly spend for spiky, agent-driven workloads?
-
-We will answer it — not in one shot, but by accumulation.
-
----
-
-## Write 1 — an agent drafts an answer
-
-An agent does some research and creates a first-pass document. It does not yet
-know much, so it is honest about that: `status: draft`, `confidence: low`.
-
-**`vault_write` call:**
+Ask your agent to check `pricing/helios-consumption-pricing.md` and look for
+existing forecasts. If an earlier exercise already created the target file,
+read it first or use a fresh practice vault. A write at the same path updates
+the existing document.
 
 ```jsonc
+// vault_read
+{ "path": "pricing/helios-consumption-pricing.md" }
+```
+
+The **Questions Raised** section asks how predictable spending is for spiky
+workloads. There is no rate table or usage history in the note.
+
+## Write 1. Save the first observation
+
+Ask the agent to save the readings alongside the calculation. This gives the
+next reader something to check even after the conversation disappears.
+
+```jsonc
+// vault_write
 {
-  "path": "pricing/helios-spend-predictability.md",
-  "agent": "agent:claude-code",
+  "path": "pricing/helios-forecast.md",
+  "agent": "agent:planner",
   "frontmatter": {
-    "title": "Helios Spend Predictability for Agent Workloads",
+    "title": "Helios forecast evidence",
     "domain": "accumulation",
     "collection": "pricing",
     "status": "draft",
     "confidence": "low",
     "created": "2026-05-17",
-    "provenance": "inferred",
-    "sources": ["helios-pricing-page"],
-    "ttl_days": 45,
-    "tags": ["helios", "pricing", "predictability"]
+    "provenance": "synthesized",
+    "sources": ["pricing/helios-consumption-pricing.md"],
+    "questions_raised": ["Will the spike repeat?"],
+    "ttl_days": 45
   },
-  "body": "# Helios Spend Predictability for Agent Workloads\n\nHelios bills in compute credits. Agent-driven workloads are spiky, so monthly spend is hard to forecast from a single month's usage.\n\n## Questions Answered\n- Why is agent-driven Helios spend hard to forecast?\n\n## Questions Raised\n- Do Helios committed-use discounts smooth the spikes?\n- What does a representative agent workload's credit burn actually look like?\n"
+  "body": "# Helios forecast evidence\n\n[Pricing model](helios-consumption-pricing.md)\n\nPractice trace A, supplied by the planner. Weekly credits were 10, 10, 10 and 90. Total 120 credits. The last week accounted for 75% of usage.\n\nOne run cannot tell us whether this spike will repeat.\n"
 }
 ```
 
-**Resulting file** — `pricing/helios-spend-predictability.md`:
+Check for `action: create` and `status: draft`. The source link explains
+the unit. The inline trace explains the total. Keeping those claims separate
+prevents the pricing document from becoming a citation for invented usage.
 
-```markdown
----
-title: Helios Spend Predictability for Agent Workloads
-domain: accumulation
-collection: pricing
-status: draft
-confidence: low
-created: 2026-05-17
-updated: 2026-05-17
-updated_by: agent:claude-code
-provenance: inferred
-sources:
-  - helios-pricing-page
-superseded_by: null
-ttl_days: 45
-tags: [helios, pricing, predictability]
----
+## Write 2. Revise the answer
 
-# Helios Spend Predictability for Agent Workloads
-
-Helios bills in compute credits. Agent-driven workloads are spiky, so monthly
-spend is hard to forecast from a single month's usage.
-
-## Questions Answered
-- Why is agent-driven Helios spend hard to forecast?
-
-## Questions Raised
-- Do Helios committed-use discounts smooth the spikes?
-- What does a representative agent workload's credit burn actually look like?
-```
-
-**Tool response** — `vault_write` returns:
+Start a fresh conversation and ask the agent to read the draft. Give it the
+second four-week trace. What still holds from the first run?
 
 ```jsonc
-{
-  "path": "pricing/helios-spend-predictability.md",
-  "action": "create",
-  "commit": "a1b2c3d",
-  "status": "draft",
-  "updated": "2026-05-17",
-  "validation": { "valid": true, "issues": [] },
-  "indexUpdated": true
-}
+// vault_read
+{ "path": "pricing/helios-forecast.md" }
 ```
 
-The write auto-committed to git (`a1b2c3d`) and appended a provenance entry. A
-fresh, honestly-hedged draft now exists.
-
----
-
-## Write 2 — a later agent builds on it
-
-A week later, a different agent picks up the two open questions. It does **not**
-start from scratch — it reads the existing draft, answers what it can, and
-overwrites the document with `vault_write`, bumping `confidence` to `medium`.
-
-**`vault_write` call** (same `path`; `created` is preserved by the server):
+Keep trace A in the body. The second run covers a different period, so
+both observations can be true. The new finding is how much the spike varies.
 
 ```jsonc
+// vault_write
 {
-  "path": "pricing/helios-spend-predictability.md",
-  "agent": "agent:research-bot",
+  "path": "pricing/helios-forecast.md",
+  "agent": "agent:reviewer",
   "frontmatter": {
-    "title": "Helios Spend Predictability for Agent Workloads",
+    "title": "Helios forecast evidence",
     "domain": "accumulation",
     "collection": "pricing",
     "status": "draft",
     "confidence": "medium",
     "created": "2026-05-17",
-    "provenance": "direct",
-    "sources": ["helios-pricing-page", "helios-committed-use-docs"],
-    "ttl_days": 45,
-    "tags": ["helios", "pricing", "predictability"]
+    "provenance": "synthesized",
+    "sources": ["pricing/helios-consumption-pricing.md"],
+    "questions_answered": ["What did the two runs consume?"],
+    "questions_raised": ["Which usage pattern will repeat next month?", "Which rates apply?"],
+    "ttl_days": 45
   },
-  "body": "# Helios Spend Predictability for Agent Workloads\n\nHelios bills in compute credits. Agent-driven workloads are spiky, so monthly spend is hard to forecast from a single month's usage.\n\nHelios committed-use discounts let you pre-purchase a credit floor at a ~30% discount; spikes above the floor bill at on-demand rate. A workload that is 60%+ steady is well-served by committing the steady portion and absorbing spikes on-demand. A representative agent workload in our sample burned 70% of its credits in steady background indexing and 30% in bursty query handling.\n\n## Questions Answered\n- Why is agent-driven Helios spend hard to forecast?\n- Do Helios committed-use discounts smooth the spikes? Yes, for the steady portion.\n- What does a representative agent workload's credit burn look like? ~70% steady / 30% bursty.\n\n## Questions Raised\n- Does the 70/30 split hold across workload types, or is it sample-specific?\n"
+  "body": "# Helios forecast evidence\n\n[Pricing model](helios-consumption-pricing.md)\n\nPractice trace A, supplied by the planner. Weekly credits were 10, 10, 10 and 90. Total 120 credits. The last week accounted for 75% of usage.\n\nPractice trace B, supplied by the reviewer. Weekly credits were 10, 10, 10 and 30. Total 60 credits.\n\nWe observed 60 to 120 credits per four-week run. The first three weeks matched. All 60 credits of variation came from week four. We still need a workload plan and tier rates to forecast next month's bill.\n"
 }
 ```
 
-**The diff** — what changed in the document:
+Look for `action: update`. Both traces are still in the file. The
+`confidence` change applies to the narrower claim about the observations.
+In a shared vault, pass the latest read's `version` as `base_version` on
+an update so a concurrent edit prompts a fresh read.
 
-```diff
- confidence: low          →  confidence: medium
- updated: 2026-05-17      →  updated: 2026-05-24
- updated_by: agent:claude-code  →  updated_by: agent:research-bot
- provenance: inferred     →  provenance: direct
- sources:
-   - helios-pricing-page
-+  - helios-committed-use-docs
-```
+## Write 3. Promote the finding
 
-plus a fuller body: a new findings paragraph, two questions moved from *Raised*
-to *Answered*, one new question raised.
-
-**The provenance entry** appended to `.daftari/curation-log.jsonl`:
-
-```json
-{
-  "timestamp": "2026-05-24T14:03:11.482Z",
-  "tool": "vault_write",
-  "file": "pricing/helios-spend-predictability.md",
-  "agent": "agent:research-bot",
-  "action": "update",
-  "frontmatter_diff": {
-    "confidence": { "before": "low", "after": "medium" },
-    "provenance": { "before": "inferred", "after": "direct" },
-    "sources": {
-      "before": ["helios-pricing-page"],
-      "after": ["helios-pricing-page", "helios-committed-use-docs"]
-    },
-    "updated": { "before": "2026-05-17", "after": "2026-05-24" },
-    "updated_by": { "before": "agent:claude-code", "after": "agent:research-bot" }
-  }
-}
-```
-
-The second agent's work *landed on top of* the first agent's. Nothing was
-re-derived — the document carried the first answer forward and the second agent
-only had to add what was new.
-
----
-
-## Write 3 — the document matures
-
-Another week passes. The document has been read several times, the 70/30 split
-held up across workload types, and the frontmatter is complete. An agent with
-the `promote` permission calls `vault_promote`.
-
-**`vault_promote` call:**
+Verify the arithmetic and the source link. The observed interval is useful for
+planning. It is neither a guaranteed bound nor a dollar estimate. Once you
+approve that distinction, promote the draft.
 
 ```jsonc
-{
-  "path": "pricing/helios-spend-predictability.md",
-  "agent": "agent:claude-code"
-}
+// vault_promote
+{ "path": "pricing/helios-forecast.md", "agent": "agent:reviewer" }
 ```
 
-Promotion **refuses** unless the document is currently a draft, its frontmatter
-is complete, and a confidence level has been explicitly set — which it is.
+The status changes from `draft` to `canonical`. The confidence remains
+`medium`. Promotion records a judgment about the note. It cannot fill in a
+missing price.
 
-**The frontmatter change** is a single field:
+## The fourth read
 
-```diff
- status: draft  →  status: canonical
- updated: 2026-05-24  →  updated: 2026-06-02
-```
+In a new conversation ask this.
 
-**`vault_lint` confirms a clean bill of health.** Run after the promotion:
+> What should we budget for Helios? Show the two measurements and the
+> missing inputs. Which document did you use, and who revised it?
 
 ```jsonc
-// vault_lint
-{}
+// vault_read
+{ "path": "pricing/helios-forecast.md" }
 ```
 
 ```jsonc
-{
-  "generatedAt": "2026-06-02T09:15:00.000Z",
-  "filter": null,
-  "checks": {
-    "staleFiles": [],
-    "orphanFiles": [],
-    "oldDrafts": [],
-    "stagnantLowConfidence": [],
-    "retiredStillLinked": []
-  },
-  "totalFindings": 0
-}
+// vault_provenance
+{ "filePath": "pricing/helios-forecast.md" }
 ```
 
-No stale files, no orphan drafts, no stagnant low-confidence documents. The
-draft that started at `confidence: low` is now canonical, and the linter
-vouches for it.
+A useful answer cites the file, reports 60 and 120 credits over equal
+four-week periods, and asks for the workload plan and tier rates. The history
+should contain `create`, `update` and `promote`. The two `agent` values label
+the exercises. Both calls still run as the connected principal, `me`.
 
----
-
-## Contrast with RAG
-
-In a RAG system, each of those three queries — *"why is agent spend
-unpredictable?"*, *"do committed-use discounts help?"*, *"is this canonical
-yet?"* — would have retrieved raw chunks from the Helios pricing pages and asked
-the model to re-derive the synthesis from scratch, every time. The work of
-stitching the answer together is paid again on every read, and the second
-query has no idea the first one ever happened.
-
-In Daftari, each write **built on the last**. Write 1 produced a hedged draft.
-Write 2 read that draft and added findings instead of starting over. Write 3
-promoted the accumulated result to canonical. The fourth read of this document
-starts from a compiled, canonical, lint-clean answer — not from chunk
-retrieval, and not from re-derivation.
-
-That is the whole thesis in one file: **the vault got better the more it was
-used.**
-
----
-
-## Next
-
-- [getting-started.md](getting-started.md) — the full tool tour against the sample vault.
-- [architecture.md](architecture.md) — how the four layers make this safe under concurrent agents.
-- [file-format.md](file-format.md) — the complete frontmatter reference.
+If the reports had described the **same** run with incompatible totals,
+averaging them would conceal the problem. [Try that decision in Berlin
+Bureau](../examples/berlin-bureau/README.md), or [review a tension in your
+own vault](curation-workflow.md#3-resolve-tensions).

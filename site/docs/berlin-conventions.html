@@ -1,0 +1,195 @@
+<!doctype html>
+<!-- Generated from examples/berlin-bureau/WIKI.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daftari — Berlin Bureau · Daftari</title>
+  <meta name="description" content="The block below describes the Bureau&#x27;s editorial conventions for a wiki maintainer. Daftari reads its role and extension declarations from config.yaml . The seed indexes the case files">
+  <link rel="canonical" href="https://daftari.dev/docs/berlin-conventions.html">
+  <meta property="og:title" content="Daftari — Berlin Bureau · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/berlin.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html" aria-current="page">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html">Obsidian Desktop</a><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Start here
+      <a href="https://github.com/mavaali/daftari/blob/main/examples/berlin-bureau/WIKI.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="daftari-berlin-bureau">Daftari — Berlin Bureau</h1>
+<p>The block below describes the Bureau's editorial conventions for a wiki
+maintainer. Daftari reads its role and extension declarations from
+<a href="https://github.com/mavaali/daftari/blob/main/examples/berlin-bureau/.daftari/config.yaml">config.yaml</a>. The seed indexes the case files and
+records the live tension separately. Folder headings, sign-off and the
+hold order are decisions for the fictional analysts.</p>
+<p><strong>Read the fields separately.</strong> A <code>canonical</code> cable records exactly what a
+source reported. Its <code>confidence</code> describes the strength of the claim in
+the exercise. <code>source_reliability</code> preserves the Bureau's two-part grade.
+An analyst can faithfully record two reports that cannot both be true.
+<a href="berlin-bureau.html">Start the case</a>.</p>
+<hr>
+<h2 id="machine-readable-schema">Machine-Readable Schema</h2>
+<pre><code class="hljs language-yaml"><span class="hljs-comment"># --- daftari-wiki-schema ---</span>
+<span class="hljs-attr">enums:</span>                       <span class="hljs-comment"># field-value must be one of a flat list</span>
+  <span class="hljs-attr">curation:</span> [<span class="hljs-string">working</span>, <span class="hljs-string">evergreen</span>, <span class="hljs-string">deprecated</span>]
+<span class="hljs-attr">patterns:</span>                   <span class="hljs-comment"># field-value must match a regex (for compound codes)</span>
+  <span class="hljs-attr">source_reliability:</span> <span class="hljs-string">"^[A-F][1-6]$"</span>   <span class="hljs-comment"># Admiralty code: reliability A-F + credibility 1-6</span>
+<span class="hljs-attr">enum_fields:</span>                <span class="hljs-comment"># field -> enum applied on EVERY folder that requires that field</span>
+  <span class="hljs-attr">curation:</span> <span class="hljs-string">curation</span>
+<span class="hljs-attr">folders:</span>
+  <span class="hljs-attr">operations:</span>   { <span class="hljs-attr">type:</span> <span class="hljs-string">operation</span>,  <span class="hljs-attr">required:</span> [<span class="hljs-string">title</span>, <span class="hljs-string">owner</span>, <span class="hljs-string">created</span>, <span class="hljs-string">updated</span>, <span class="hljs-string">curation</span>], <span class="hljs-attr">h2:</span> [<span class="hljs-string">Summary</span>, <span class="hljs-string">Cross-References</span>] }
+  <span class="hljs-attr">assets:</span>       { <span class="hljs-attr">type:</span> <span class="hljs-string">asset</span>,       <span class="hljs-attr">required:</span> [<span class="hljs-string">title</span>, <span class="hljs-string">entity_type</span>, <span class="hljs-string">created</span>, <span class="hljs-string">updated</span>, <span class="hljs-string">curation</span>], <span class="hljs-attr">h2:</span> [<span class="hljs-string">Cross-References</span>] }
+  <span class="hljs-attr">dossiers:</span>     { <span class="hljs-attr">type:</span> <span class="hljs-string">dossier</span>,     <span class="hljs-attr">required:</span> [<span class="hljs-string">title</span>, <span class="hljs-string">created</span>, <span class="hljs-string">updated</span>, <span class="hljs-string">curation</span>], <span class="hljs-attr">h2:</span> [<span class="hljs-string">Key</span> <span class="hljs-string">Points</span>, <span class="hljs-string">Cross-References</span>] }
+  <span class="hljs-attr">directives:</span>   { <span class="hljs-attr">type:</span> <span class="hljs-string">directive</span>,   <span class="hljs-attr">required:</span> [<span class="hljs-string">title</span>, <span class="hljs-string">decided_by</span>, <span class="hljs-string">decided_on</span>], <span class="hljs-attr">h2:</span> [<span class="hljs-string">Context</span>, <span class="hljs-string">Decision</span>] }
+  <span class="hljs-attr">assessments:</span>  { <span class="hljs-attr">type:</span> <span class="hljs-string">assessment</span>,  <span class="hljs-attr">required:</span> [<span class="hljs-string">title</span>, <span class="hljs-string">sources</span>, <span class="hljs-string">source_reliability</span>, <span class="hljs-string">created</span>, <span class="hljs-string">updated</span>, <span class="hljs-string">curation</span>], <span class="hljs-attr">checks:</span> [{<span class="hljs-attr">field:</span> <span class="hljs-string">source_reliability</span>, <span class="hljs-attr">pattern:</span> <span class="hljs-string">source_reliability</span>}], <span class="hljs-attr">h2:</span> [<span class="hljs-string">Assessment</span>, <span class="hljs-string">Cross-References</span>] }
+  <span class="hljs-attr">field-reports:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">field-report</span>, <span class="hljs-attr">required:</span> [<span class="hljs-string">title</span>, <span class="hljs-string">source_reliability</span>, <span class="hljs-string">created</span>], <span class="hljs-attr">checks:</span> [{<span class="hljs-attr">field:</span> <span class="hljs-string">source_reliability</span>, <span class="hljs-attr">pattern:</span> <span class="hljs-string">source_reliability</span>}] }
+  <span class="hljs-attr">tensions:</span>     { <span class="hljs-attr">type:</span> <span class="hljs-string">tension</span>,     <span class="hljs-attr">required:</span> [<span class="hljs-string">title</span>, <span class="hljs-string">temperature</span>, <span class="hljs-string">stakes</span>], <span class="hljs-attr">h2:</span> [<span class="hljs-string">Tension</span>, <span class="hljs-string">Bridge</span>, <span class="hljs-string">Cross-References</span>] }
+<span class="hljs-attr">evergreen_requires_one_of:</span> [ [<span class="hljs-string">corroborated_by</span>, <span class="hljs-string">corroborated_on</span>], [<span class="hljs-string">single_source</span>] ]
+</code></pre>
+<hr>
+<h2 id="purpose">Purpose</h2>
+<p>The Berlin Bureau is a fictitious Cold War intelligence station operating in divided Berlin.
+Its knowledge base compiles raw intelligence cables into a structured, provenance-graded,
+contradiction-preserving picture of the operational environment.</p>
+<p>The Directorate — the opposing service — is un-named and fictional throughout. No real
+intelligence agency is depicted.</p>
+<p>The wiki-maintainer skill maintains this knowledge base. Analysts ingest raw field reports;
+the skill compiles them into dossiers, assessments, and directives. Contradictions between
+sources are never silently resolved — they are held open as tensions until an analyst
+arbitrates. This is not a limitation of the system; it is the system.</p>
+<hr>
+<h2 id="folder-map-spycraft-edition">Folder Map — Spycraft Edition</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Folder Engine type What it holds Spycraft analogy"><table>
+<thead>
+<tr>
+<th>Folder</th>
+<th>Engine type</th>
+<th>What it holds</th>
+<th>Spycraft analogy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>operations/</code></td>
+<td>initiative</td>
+<td>Code-named operations, each with a case officer (owner)</td>
+<td>An op file: GLASS CURTAIN, AMBER SIGNAL, HOLLOW KING</td>
+</tr>
+<tr>
+<td><code>assets/</code></td>
+<td>entity</td>
+<td>Human sources, couriers, suspected doubles, front organizations</td>
+<td>The agent stable: NIGHTINGALE, CARTOGRAPHER, MAGPIE, WEATHERVANE</td>
+</tr>
+<tr>
+<td><code>dossiers/</code></td>
+<td>topic</td>
+<td>Subject files — persons, networks, locations, concepts</td>
+<td>The subject file on defector AMBER</td>
+</tr>
+<tr>
+<td><code>directives/</code></td>
+<td>decision</td>
+<td>Station-chief approvals, go/no-go calls, rationale + who/when</td>
+<td>AMBER SIGNAL planning approved, execution on hold</td>
+</tr>
+<tr>
+<td><code>assessments/</code></td>
+<td>synthesis</td>
+<td>The compiled intelligence picture, source-graded and curation-tracked</td>
+<td>AMBER bona fides: working → evergreen once corroborated</td>
+</tr>
+<tr>
+<td><code>field-reports/</code></td>
+<td>raw source</td>
+<td>Dated cables and debriefs, source-graded before ingestion</td>
+<td>FR-014 (NIGHTINGALE, B2): AMBER is genuine</td>
+</tr>
+<tr>
+<td><code>tensions/</code></td>
+<td>tension</td>
+<td>Conflicting intelligence — daftari dual-layer, never auto-resolved</td>
+<td>AMBER: genuine defector vs. Directorate dangle</td>
+</tr>
+</tbody>
+</table></div>
+<p>Raw field reports (<code>field-reports/</code>) are the ingest input — they never promote to evergreen.
+They are graded, ingested into dossiers and assessments, and then referenced by path from
+higher-level pages.</p>
+<hr>
+<h2 id="how-the-bureau-reviews-evidence">How the Bureau reviews evidence</h2>
+<h3 id="source-grading-admiralty-code">Source Grading (Admiralty Code)</h3>
+<p>Every field report and assessment carries <code>source_reliability</code>: a two-character Admiralty code.</p>
+<ul>
+<li>First character (A–F): <strong>source reliability</strong> — A = completely reliable, F = reliability cannot be judged.</li>
+<li>Second character (1–6): <strong>information credibility</strong> — 1 = confirmed by other sources, 6 = truth cannot be judged.</li>
+</ul>
+<p>Examples: <code>B2</code> = usually reliable source, probably true. <code>C3</code> = fairly reliable, possibly true. <code>D4</code> = not always reliable, doubtful.</p>
+<h3 id="verification-gate-working-evergreen">Verification Gate (working → evergreen)</h3>
+<ul>
+<li><code>curation: working</code> — uncorroborated or single-source raw intelligence. Default for new pages.</li>
+<li><code>curation: evergreen</code> — reviewed by an analyst, with corroboration or an explicit single-source exception.</li>
+<li><code>curation: deprecated</code> — superseded, burned, or retracted.</li>
+</ul>
+<h3 id="second-source-sign-off">Second-Source Sign-Off</h3>
+<p>Every page with <code>curation: evergreen</code> must declare exactly ONE of:</p>
+<ul>
+<li><code>corroborated_by: &#x3C;analyst or source></code> AND <code>corroborated_on: YYYY-MM-DD</code></li>
+<li><code>single_source: true</code> — honest declaration that the intelligence rests on one source only.</li>
+</ul>
+<h3 id="contradictions-held-open-tensions">Contradictions Held Open — Tensions</h3>
+<p>When two field reports conflict, the contradiction is filed as a <code>tensions/</code> page with
+<code>temperature</code> (1–5) and <code>stakes</code> (BET / DECISION / UNTAGGED), and a <code>vault_tension_log</code>
+entry. The tension stays open until an analyst arbitrates. The wiki does not auto-resolve.</p>
+    <div class="read-next"><a class="text-link" href="../docs/berlin-game.html">Next · Play a longer case</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#machine-readable-schema">Machine-Readable Schema</a><a href="#purpose">Purpose</a><a href="#folder-map-spycraft-edition">Folder Map — Spycraft Edition</a><a href="#how-the-bureau-reviews-evidence">How the Bureau reviews evidence</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

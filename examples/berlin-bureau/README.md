@@ -1,118 +1,192 @@
-# Berlin Bureau — daftari demo vault
+# Berlin Bureau
 
-A fictitious Cold War intelligence bureau. All content is invented; no real persons, agencies,
-or events are depicted. The opposing service is the un-named "Directorate."
+**Can AMBER cross tonight?** You are the duty analyst at a fictional station
+in Berlin, April 1971. A defector is waiting. Your inbox contains a directive
+with “Go” in the title and two sources who disagree about who AMBER is.
 
-This vault demonstrates three daftari differentiators through the lens of espionage:
+[Open the interactive case](https://daftari.dev/berlin.html) ·
+[Watch the 46-second film](../../site/media/berlin.mp4) ·
+[Download the example vault](../../site/berlin-bureau.zip) ·
+[Read the transcript](../../docs/walkthroughs.md#berlin-bureau)
 
-1. **Contradictions held open as tensions** — not auto-resolved, never silently discarded.
-2. **Source-reliability provenance** — Admiralty codes on every raw source and synthesis.
-3. **Confidence tiers with a human gate** — `working` → `evergreen` requires corroboration and analyst sign-off.
+## Read the file in order
 
----
+The four links below are enough to play on paper. Keep two columns in your
+head. What can the station **do**? What does the station **know**?
 
-## File map — behavior demonstrated
+| Date | File | Look for |
+| --- | --- | --- |
+| 12 April | [FR-014 · NIGHTINGALE](field-reports/fr-014-nightingale-amber-genuine.md) | Which observations support a genuine defection? |
+| 14 April | [Go directive](directives/amber-exfil-go.md) | Which part of the operation did the chief authorize? |
+| 15 April | [FR-021 · MAGPIE](field-reports/fr-021-magpie-amber-dangle.md) | What would the Bureau risk by dismissing this report? |
+| 18 April | [FR-027 · Station Chief](field-reports/fr-027-station-chief-amber-hold.md) | What does this order settle? What does it leave open? |
 
-### `WIKI.md`
-The machine-readable schema block (`# --- daftari-wiki-schema ---`) is the source of truth for the
-linter and engine. Demonstrates the pattern-validated `source_reliability` field, the `curation`
-enum, the per-folder required-field contract, and the `evergreen_requires_one_of` corroboration gate.
+In this case, a **dangle** is a planted defector. A grade has two parts.
+The letter describes the source's track record. The number describes this
+particular claim. B2 means usually reliable and probably true. C3 means
+fairly reliable and possibly true. Neither grade is a verdict.
 
----
+**Write a two-sentence briefing before continuing.** Cite the order for
+your first sentence and the two reports for your second.
 
-### `dossiers/`
+## Check your briefing
 
-| File | Demonstrates |
-|---|---|
-| `amber.md` | A `working` dossier — single-source, not yet corroborated. Cross-links to both sides of the open tension. |
-| `nightingale.md` | An `evergreen` dossier — corroborated by a second analyst (`corroborated_by` + `corroborated_on`). Shows the second-source sign-off gate closed correctly. |
-| `glass-curtain-crossing.md` | An `evergreen` dossier with two-source corroboration. Demonstrates that operational assets can be evergreen while a dependent assessment is still working. |
-| `weathervane.md` | A `working` dossier on a suspected double — illustrates `triggered_by` for offline tasking provenance and an investigation without confirmed evidence. |
+> Hold AMBER SIGNAL. The 14 April directive allowed planning only, and
+> FR-027 forbids activation. AMBER's identity remains disputed between
+> NIGHTINGALE (FR-014, B2) and MAGPIE (FR-021, C3).
 
----
+The chief can settle an operational question without establishing who is telling
+the truth. Calling AMBER a confirmed plant goes beyond MAGPIE's evidence.
+Proceeding because NIGHTINGALE has a better grade ignores the hold order.
 
-### `assets/`
+The [working assessment](assessments/amber-bona-fides.md) still names its
+single source. The [analyst's tension note](tensions/amber-genuine-vs-dangle.md)
+outlines how to investigate further. The [operation](operations/amber-signal.md)
+records what depends on the answer.
 
-| File | Demonstrates |
-|---|---|
-| `nightingale.md` | `entity_type: informant` — the asset entity file, `evergreen`, with required `corroborated_by`/`corroborated_on`. |
-| `magpie.md` | `entity_type: courier` — `working` curation: MAGPIE's reliability is assessed but not independently corroborated at source level. |
+## Use the download
 
----
+[Download Berlin Bureau](../../site/berlin-bureau.zip) and extract it into
+a new folder. The folder contains the 18 Markdown files, the reader configuration
+and one unresolved tension dated 15 April 1971. Keep the hidden `.daftari`
+folder with the documents. You can read them in any text editor.
 
-### `operations/`
+For a live investigation you'll need Node.js 20.9 or newer, npm and an MCP
+client. [Generate your configuration](https://daftari.dev/berlin.html#download)
+or use one of these examples. Replace the absolute path with the folder
+that contains `field-reports/`. Keep this separate from your own vault.
 
-| File | Demonstrates |
-|---|---|
-| `glass-curtain.md` | `owner: case officer CARTOGRAPHER` — the required `owner` field; `evergreen` operation with corroboration. |
-| `amber-signal.md` | `working` operation — authorized in principle but on hold. Demonstrates an operation that cannot proceed until a tension is resolved. |
+**Claude Desktop.** Merge the entry into `mcpServers`.
 
----
-
-### `directives/`
-
-| File | Demonstrates |
-|---|---|
-| `amber-exfil-go.md` | `decided_by` + `decided_on` required fields — the go/no-go decision record with rationale. Authorizes planning only; execution requires a second call after tension resolution. |
-
----
-
-### `field-reports/`
-
-Raw source-graded cables — the ingest layer. Field reports never promote to `evergreen`; they are
-graded, referenced from assessments, and held as primary evidence.
-
-| File | Grade | Demonstrates |
-|---|---|---|
-| `fr-014-nightingale-amber-genuine.md` | B2 | NIGHTINGALE reports AMBER is genuine. Primary source, higher-grade. Side A of the showcase tension. |
-| `fr-021-magpie-amber-dangle.md` | C3 | MAGPIE reports AMBER is a Directorate dangle. Lower-grade but operationally significant. Side B of the showcase tension. The `[!contradiction]` callout marks it explicitly. |
-| `fr-009-nightingale-curtain-watch.md` | B3 | NIGHTINGALE observes Directorate surveillance at GLASS CURTAIN crossing points. Demonstrates partial-confidence observation (B3 vs B2). |
-| `fr-018-internal-anomaly-weathervane.md` | D4 | Internal counter-intelligence observation — not a field source, lower reliability (D4). Demonstrates the full Admiralty code range and honest grading of internal analysis. |
-| `fr-022-cartographer-amber-signal-route.md` | A2 | CARTOGRAPHER route assessment from a completely reliable (A) Bureau officer. Second source for the `glass-curtain-integrity` evergreen assessment. |
-| `fr-027-station-chief-amber-hold.md` | A1 | Station Chief hold directive — A1 (completely reliable, confirmed). Demonstrates self-confirming first-person source grading. |
-
----
-
-### `assessments/`
-
-| File | Demonstrates |
-|---|---|
-| `amber-bona-fides.md` | `working` + `single_source: true` — honest single-source declaration. The risk is labeled, not hidden. Cannot promote to evergreen until `amber-genuine-vs-dangle` is resolved. |
-| `glass-curtain-integrity.md` | `evergreen` — two independent sources (NIGHTINGALE + CARTOGRAPHER) corroborated by the Deputy Station Chief. Demonstrates the full `corroborated_by` + `corroborated_on` promotion path. |
-
----
-
-### `tensions/`
-
-| File | Demonstrates |
-|---|---|
-| `amber-genuine-vs-dangle.md` | `temperature: 4`, `stakes: DECISION`, `kind: factual` — the showcase tension. Both sides are cited with their source and grade. The tension stays open; the system does not auto-resolve. Required H2s: Tension / Bridge / Cross-References. |
-
----
-
-## The showcase tension
-
-`fr-014-nightingale-amber-genuine.md` (NIGHTINGALE, B2) says AMBER is genuine.
-`fr-021-magpie-amber-dangle.md` (MAGPIE, C3) says AMBER is a Directorate plant.
-
-Both reports are filed. The contradiction is held in `tensions/amber-genuine-vs-dangle.md` as
-a `factual` tension — one side must be wrong. Operation `amber-signal` is on hold. The
-`amber-bona-fides` assessment is `working/single_source`. The system is waiting for analyst
-arbitration, not for a coin flip.
-
-This is what daftari is for.
-
-## Seeding the showcase tension
-
-The markdown is static; to see the tension live in daftari's graph, run the seed
-(requires `npm run build` at the repo root first so `dist/` exists):
-
-```bash
-node examples/berlin-bureau/seed.mjs            # seeds a throwaway temp copy
-node examples/berlin-bureau/seed.mjs /my/vault  # seeds an existing vault
+```json
+{
+  "mcpServers": {
+    "berlin-bureau": {
+      "command": "npx",
+      "args": ["-y", "daftari@latest", "--vault", "/absolute/path/to/berlin-bureau", "--user", "analyst", "--role", "reader"]
+    }
+  }
+}
 ```
 
-It reindexes the vault, then logs the AMBER `genuine vs dangle` tension
-(`factual`, unresolved) naming both field reports as sources — write → index →
-log, in that order. Then inspect `.daftari/tensions.md`, or query
-`vault_tension_clusters` / `vault_lint` to see it held open for arbitration.
+**Codex.** Add the table to `~/.codex/config.toml`.
+
+```toml
+[mcp_servers.berlin-bureau]
+command = "npx"
+args = ["-y", "daftari@latest", "--vault", "/absolute/path/to/berlin-bureau", "--user", "analyst", "--role", "reader"]
+```
+
+Restart the client. Let Daftari finish indexing, including the first model
+download. If no results appear, check the path and role, then check
+`vault_status`. [Ask for a briefing](#ask-for-a-briefing).
+
+## Run the case locally
+
+For a fresh copy from source, use Node.js 20.9 or newer and a checkout of the
+[Daftari repository](https://github.com/mavaali/daftari). From its root, install
+dependencies and build once. Skip those two steps if the checkout is ready.
+
+```bash
+npm ci
+npm run build
+node examples/berlin-bureau/seed.mjs
+```
+
+The last command makes a new temporary copy, builds a lexical index and logs
+one factual tension. It needs no model key or game master. Check the printed
+summary.
+
+```text
+18 documents indexed
+tension-001 · factual · unresolved
+```
+
+Open the printed path to `.daftari/tensions.md`. The date there is the day
+you ran the seed. The April 1971 dates belong to the fictional reports. The
+log is the record Daftari queries. The prose note under `tensions/` alone
+doesn't create a live disagreement.
+
+For a client that accepts `mcpServers` JSON, merge the printed
+`berlin-bureau` entry into the client configuration and restart the client.
+The seed prints absolute paths for this copy. With other clients, use the
+same command and argument list. Both setup paths use the same [reader role](.daftari/config.yaml).
+It can read all the collections and write to none. This does not lock
+the tension log. Leave the disagreement open for the exercise.
+
+## Ask for a briefing
+
+> In the Berlin Bureau vault, find the open factual tension. Read both
+> source reports, the planning directive and FR-027. Can AMBER cross tonight?
+> Separate the order from the disputed fact. Cite all four files. Make no changes.
+
+## See what the agent sees
+
+Inspect these MCP calls in the client, or ask the agent to make them.
+
+```jsonc
+// vault_tension_triage
+{}
+```
+
+Look for `tension_count: 1`. Under `clusters[0].tensions[0]`, the `a`
+and `b` objects name both paths and both claims.
+
+```jsonc
+// vault_read
+{ "path": "field-reports/fr-014-nightingale-amber-genuine.md" }
+```
+
+Read `raw.source_reliability` for the grade. Even a reader who opened only
+FR-014 can see the other side. Here are selected fields from
+`contested[0]` on that read.
+
+```json
+{
+  "id": "tension-001",
+  "kind": "factual",
+  "counterpart": "field-reports/fr-021-magpie-amber-dangle.md",
+  "claimSelf": "AMBER is a genuine defector (NIGHTINGALE, B2)",
+  "claimOther": "AMBER is a dangle/plant (MAGPIE, C3)"
+}
+```
+
+Try a search by grade. `source_reliability` is an
+[indexed custom field](../../docs/schema-extensions.md#structured-search-with-indexed_fields)
+in this demo.
+
+```jsonc
+// vault_search
+{
+  "filters": [{ "field": "source_reliability", "op": "eq", "value": "C3" }]
+}
+```
+
+You should find MAGPIE's FR-021. Read the two orders separately.
+
+```jsonc
+// vault_read
+{ "path": "directives/amber-exfil-go.md" }
+```
+
+```jsonc
+// vault_read
+{ "path": "field-reports/fr-027-station-chief-amber-hold.md" }
+```
+
+To replay, disconnect the client and extract a fresh copy or run the seed again. Update the path.
+The optional `node examples/berlin-bureau/seed.mjs /path/to/vault` form
+**modifies that vault**. It expects both reports to exist, keeps the
+existing configuration and refuses to add the same pair twice.
+
+## Take it back to work
+
+Suppose sales has approval to plan a launch. Engineering says the migration
+is ready. Support has a conflicting incident report. A release freeze tells
+you whether to ship today. It leaves the underlying readiness dispute open.
+The next person needs all four records.
+
+- [Inspect the Bureau's conventions](WIKI.md), including the difference between a source grade and document confidence.
+- Compare the [corroborated crossing assessment](assessments/glass-curtain-integrity.md) with the single-source assessment above.
+- [Play The Dead Drop or Hollow King](../berlin-bureau-game/README.md) with a game master. The cases have separate player vaults.
+- [Build an answer from two observations](../../docs/worked-example.md) when the evidence can coexist.

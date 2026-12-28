@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- Generated from integrations/obsidian/README.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daftari for Obsidian Desktop · Daftari</title>
+  <meta name="description" content="Check a policy before making a promise. Search the team vault, open a source, see the company&#x27;s decision and its dissenters, then contribute an attributed position. Your Obsidian vault">
+  <link rel="canonical" href="https://daftari.dev/docs/obsidian.html">
+  <meta property="og:title" content="Daftari for Obsidian Desktop · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html" aria-current="page">Obsidian Desktop</a><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Use a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/integrations/obsidian/README.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="daftari-for-obsidian-desktop">Daftari for Obsidian Desktop</h1>
+<p>Check a policy before making a promise. Search the team vault, open a source, see the company's decision and its dissenters, then contribute an attributed position. Your Obsidian vault stays local. Daftari serves the company copy.</p>
+<h2 id="install-the-plugin">Install the plugin</h2>
+<ol>
+<li>
+<p>Use Obsidian Desktop 1.12 or later. Get the three-file build from your operator or build from a Daftari checkout with the repository's development dependencies installed.</p>
+<pre><code class="hljs language-sh">node integrations/obsidian/build.mjs
+</code></pre>
+</li>
+<li>
+<p>Copy the <strong><code>daftari</code> folder</strong> from <code>integrations/obsidian/dist/</code> into your chosen vault's <code>.obsidian/plugins/</code> folder. If given a ZIP, extract it there. The final paths are <code>.obsidian/plugins/daftari/main.js</code>, <code>manifest.json</code> and <code>styles.css</code> in the same directory.</p>
+</li>
+<li>
+<p>Reload Obsidian, enable <strong>Daftari</strong> under <strong>Settings → Community plugins</strong>, then run <strong>Daftari: Open team vault</strong> or click the library icon.</p>
+</li>
+<li>
+<p>Enter your team's final HTTPS endpoint, such as <code>https://knowledge.example.com/mcp</code>, and your individual bearer token. Paste just the token or choose a named Obsidian secret. Click <strong>Connect</strong>.</p>
+</li>
+</ol>
+<p>This is a manually installed desktop build. It uses Node's HTTP transport. There is no mobile client, browser login flow or background note sync.</p>
+<h2 id="try-the-multi-user-demo">Try the multi-user demo</h2>
+<p>From the repository root with its development dependencies installed, run</p>
+<pre><code class="hljs language-sh">node_modules/.bin/tsx integrations/obsidian/demo.mts
+</code></pre>
+<p>The command creates a temporary vault on loopback and prints its endpoint and three temporary tokens. It takes no vault path or company credential. Leave the command running while trying these roles. Disconnect between accounts.</p>
+<ul>
+<li><strong>Sam</strong> can read. Search for <code>Atlas</code>, open <strong>Atlas returns</strong>, compare the 30-day policy with Li's current 14-day objection, then open the expired terms.</li>
+<li><strong>Dev</strong> can propose. Add a qualification and preview it. Submit and look for the pending proposal ID. Sam still sees the original document.</li>
+<li><strong>Li</strong> can contribute directly. Review the terms, go back and cite <code>policy/terms.md</code>. The preview names the revision it will recheck. A new position replaces Li's live position. The dissent recorded at ratification stays intact.</li>
+</ul>
+<p>Press Enter in the terminal to shut down and remove the temporary vault. The demo disables Git commits, so a live contribution reports no commit. The server comes from your checkout. Daftari 3.17 shows expiry on the terms page and 3.20 also warns on the citing page.</p>
+<h2 id="review-a-claim">Review a claim</h2>
+<ul>
+<li>Search for a term such as <code>Atlas</code>. Open a result before relying on it. The list shows the server's search warnings. Opening a document refreshes its row with additional evidence, including objections that have no matching tension record.</li>
+<li>Check <strong>Applies</strong>, <strong>Age check</strong>, <strong>Confidence</strong> and the sources independently. Recent activity can include a comment or qualification. An expired policy can still be marked canonical.</li>
+<li>A matching run input shows the revision the writer read when the server recorded it. <code>pending-broken</code> can reflect an edit before or after save. <code>pending-unchecked</code> means the server cannot establish enough about the input. Review it in a fresh run. Older servers can only confirm what changed after save. A run may also include background reading.</li>
+<li>A company can ratify one position and keep the minority view. The banner can show a current counterposition. <strong>Dissent at ratification</strong> preserves what the decision maker saw. <strong>Current positions</strong> includes later statements.</li>
+<li>Open a cited vault path to inspect its contents, then use <strong>Back</strong>. Eligible paths include <code>policy/terms.md</code> and <code>vault:policy/terms</code>. Text, HTML, embeds and external references stay inert. Visible successor links come from the search result. Amendments and citation warnings depend on server support.</li>
+<li><strong>Add position</strong> offers <strong>Support</strong>, <strong>Dispute</strong> or <strong>Qualify</strong>. Choose confidence and evidence basis separately. Enter a statement, an optional effective date for your position, and one reference per line. Review the audience and references in <strong>Preview</strong>. <strong>Edit</strong> returns to the draft. Only <strong>Submit position</strong> sends a contribution.</li>
+</ul>
+<p>A new position supersedes your prior position on that document. Anyone with access to the document may see your words and source strings. Include only information you can share with that audience. A pending proposal has a review ID and leaves the published page unchanged. The reviewer handles approval separately. Approving a proposal and ratifying the company's stance are separate actions.</p>
+<h2 id="what-the-plugin-sends-and-remembers">What the plugin sends and remembers</h2>
+<p><strong>Connection.</strong> The plugin calls the configured endpoint only. It uses Daftari's stateless MCP protocol (<code>2026-07-28</code>), <code>tools/list</code> and three tools. It requests up to 12 hits with <code>vault_search</code>, loads documents with <code>vault_read</code> and submits positions with <code>vault_assert</code>. Remote hosts require HTTPS. Plain HTTP works only on loopback, for example <code>http://127.0.0.1:8787/mcp</code>. Redirects are refused. Each response is bounded to 8 MiB and 25 seconds.</p>
+<p><strong>Local state.</strong> A pasted token stays in the connected tab's session. Disconnect or close the tab to clear its contents and pending draft. The optional checkbox remembers the server address in Obsidian's local storage on this device. Existing <a href="https://docs.obsidian.md/plugins/guides/secret-storage">Obsidian secrets</a> are shared across plugins in the vault. The plugin never saves the token to plugin settings, reads local notes, embeds remote media or writes company documents into your local notes.</p>
+<p><strong>Server state.</strong> The server can log searches, reads, proposals and writes. The server derives the position's principal from the bearer. <code>human:obsidian</code> labels the client in the tool's <code>agent</code> field. Look at the principal for personal attribution. Each opened document has its own review ID so incidental browsing stays out of the write's compiled dependencies.</p>
+<p><strong>Revision checks.</strong> Before sending, the plugin rechecks the last version of each explicitly cited vault source you opened in this session and the reviewed target, including its displayed evidence. Bare references are carried as text. Preview says which versions will be checked. These checks are local to this client. <code>vault_assert</code> has no caller-supplied <code>base_version</code>, so another write can still land between the last check and submission. If a source changed, reopen it and reassess. If confirmation was lost, check current positions and ask the reviewer to check pending proposals before resubmitting. There are no automatic retries.</p>
+<p><strong>Concurrent edits.</strong> When another writer holds the document or a revision check stops the submission, choose <strong>Review changes</strong>. The tab holds your draft while you inspect the latest evidence. Return to the same document and choose <strong>Resume draft</strong>, then preview again. Cancel, disconnect or close the tab to discard a draft. An unconfirmed write has no resubmit shortcut.</p>
+<h2 id="configure-the-company-server">Configure the company server</h2>
+<p>Run one <a href="deployment.html">authenticated Daftari server</a> against the team vault. Give each employee a separate identity. Merge the relevant entries into <code>.daftari/config.yaml</code> and set the token values in the server environment. Below, Asha can propose a position in <code>policy</code> and Sam can read that collection.</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">version:</span> <span class="hljs-number">1</span>
+<span class="hljs-attr">tools:</span>
+  <span class="hljs-attr">tier:</span> <span class="hljs-string">core</span>
+  <span class="hljs-attr">include:</span> [<span class="hljs-string">vault_assert</span>]
+<span class="hljs-attr">roles:</span>
+  <span class="hljs-attr">policy_reader:</span>
+    <span class="hljs-attr">read:</span> [<span class="hljs-string">policy</span>]
+    <span class="hljs-attr">write:</span> []
+  <span class="hljs-attr">policy_proposer:</span>
+    <span class="hljs-attr">read:</span> [<span class="hljs-string">policy</span>]
+    <span class="hljs-attr">write:</span> [<span class="hljs-string">policy</span>]
+    <span class="hljs-attr">propose_only:</span> <span class="hljs-literal">true</span>
+<span class="hljs-attr">server:</span>
+  <span class="hljs-attr">auth:</span>
+    <span class="hljs-attr">tokens:</span>
+      <span class="hljs-bullet">-</span> {<span class="hljs-attr">env:</span> <span class="hljs-string">DAFTARI_ASHA</span>, <span class="hljs-attr">user:</span> <span class="hljs-string">human:asha</span>, <span class="hljs-attr">role:</span> <span class="hljs-string">policy_proposer</span>}
+      <span class="hljs-bullet">-</span> {<span class="hljs-attr">env:</span> <span class="hljs-string">DAFTARI_SAM</span>, <span class="hljs-attr">user:</span> <span class="hljs-string">human:sam</span>, <span class="hljs-attr">role:</span> <span class="hljs-string">policy_reader</span>}
+</code></pre>
+<p>For a loopback server, start <code>daftari serve --vault ./team-vault</code>. For network access, configure TLS termination and <code>server.transport_security</code> as described in <a href="deployment.html">deployment</a>. Keep an authorized reviewer and the review tools available through your existing operator workflow. A direct contributor needs collection write access. That grant also permits broader edits through other clients. Tool discovery controls the UI. Daftari enforces each request independently. A read-only employee can see the submission button when the tool is advertised and will receive a refusal on submit.</p>
+<h2 id="verify-from-the-repository-root">Verify from the repository root</h2>
+<pre><code class="hljs language-sh">node integrations/obsidian/build.mjs
+node_modules/.bin/vitest run integrations/obsidian
+node_modules/.bin/tsx integrations/obsidian/replay.mts --check
+</code></pre>
+<p>The build type-checks the plugin and its tests, then bundles the entry point with the existing esbuild installation. No npm packages ship inside the plugin. Tests use disposable HTTP listeners, five synthetic accounts, and Git auto-commit disabled. The replay prints the source timing and approval cases from the <a href="https://github.com/mavaali/daftari/blob/main/docs/superpowers/results/2026-12-28-company-memory-fixes.md">company memory replay</a>. It takes no vault path or personal credentials.</p>
+<p>Use <code>--check</code> with the patched server to verify the read revisions, approval routes, retained dissent and conflict counts. Omit the flag to inspect older server behavior. The plugin alone cannot repair server history. For older pending position proposals, review and restage them after the server upgrade. A shadow simulation leaves the live position unchanged.</p>
+<p>Plugin 0.1.0 was exercised in Obsidian 1.12.7. Version 0.1.1 adds accurate messages for read revisions and simulations. Its build, tests and HTTP replay cover the patched 3.17.0 and 3.20.0 trees. Older servers can lack automatic citation warnings. The absence of a warning never certifies the evidence.</p>
+    <div class="read-next"><a class="text-link" href="../docs/adoption.html">Next · Bring existing notes</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#install-the-plugin">Install the plugin</a><a href="#try-the-multi-user-demo">Try the multi-user demo</a><a href="#review-a-claim">Review a claim</a><a href="#what-the-plugin-sends-and-remembers">What the plugin sends and remembers</a><a href="#configure-the-company-server">Configure the company server</a><a href="#verify-from-the-repository-root">Verify from the repository root</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

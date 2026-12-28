@@ -1,7 +1,14 @@
 ---
 title: "FR-009 — NIGHTINGALE: Directorate activity at GLASS CURTAIN crossings"
-source_reliability: "B3"
+domain: accumulation
+collection: field-reports
+status: canonical
+confidence: medium
 created: 1971-03-28
+updated: 1971-03-28
+updated_by: human:duty-officer
+provenance: direct
+source_reliability: "B3"
 ---
 
 > [!source] NIGHTINGALE, dead-drop, East Berlin, 1971-03-28

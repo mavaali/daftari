@@ -1,7 +1,13 @@
 ---
 title: "WEATHERVANE — Suspected Double Dossier"
+domain: accumulation
+collection: dossiers
+status: draft
+confidence: low
 created: 1971-02-14
 updated: 1971-04-18
+updated_by: human:analyst
+provenance: synthesized
 curation: working
 triggered_by: "Station Chief verbal 1971-02-14 — investigate suspected Directorate penetration of Bureau"
 ---

@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- Generated from docs/adoption.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adopting existing notes · Daftari</title>
+  <meta name="description" content="Daftari works on the markdown you already have. Adoption is an in-place metadata migration, not an export into a proprietary store.">
+  <link rel="canonical" href="https://daftari.dev/docs/adoption.html">
+  <meta property="og:title" content="Adopting existing notes · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html">Obsidian Desktop</a><a href="../docs/adoption.html" aria-current="page">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Use a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/adoption.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="adopting-existing-notes">Adopting existing notes</h1>
+<p>Daftari works on the markdown you already have. Adoption is an in-place
+metadata migration, not an export into a proprietary store.</p>
+<p>The safe sequence is: inspect, compare, plan, apply one scope, then verify.</p>
+<h2 id="choose-an-adoption-path">Choose an adoption path</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Starting point Path"><table>
+<thead>
+<tr>
+<th>Starting point</th>
+<th>Path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Obsidian vault</td>
+<td><code>daftari import obsidian</code></td>
+</tr>
+<tr>
+<td>Other markdown wiki</td>
+<td><code>daftari backfill</code></td>
+</tr>
+<tr>
+<td>Open Knowledge Format bundle</td>
+<td><code>daftari okf import</code></td>
+</tr>
+<tr>
+<td>Need to understand custom frontmatter first</td>
+<td><code>daftari schema infer</code> and <code>schema diff</code></td>
+</tr>
+<tr>
+<td>Vault lives in iCloud, Dropbox, or another sync folder</td>
+<td>Use <code>--external-git-dir</code> during import</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="1-inspect-the-existing-schema">1. Inspect the existing schema</h2>
+<p>Both schema commands are read-only:</p>
+<pre><code class="hljs language-bash">daftari schema infer --vault ~/my-vault
+daftari schema diff --vault ~/my-vault
+</code></pre>
+<p><code>infer</code> reports what exists: field frequency and prevalence, observed types,
+bounded examples, distinct-value cardinality, and whether values resemble an
+enum.</p>
+<p><code>diff</code> compares those observations with Daftari's built-in fields and any
+<code>schema_extensions</code> in <code>.daftari/config.yaml</code>. It reports:</p>
+<ul>
+<li>widely used undeclared fields;</li>
+<li>declared extensions that are never used;</li>
+<li>observed values that violate their declaration; and</li>
+<li>near-miss names such as <code>state</code> versus <code>status</code>.</li>
+</ul>
+<p>A custom field must appear at least twice before <code>diff</code> treats it as schema
+evidence. Change that gate when the corpus requires it:</p>
+<pre><code class="hljs language-bash">daftari schema diff --vault ~/my-vault --min-occurrences 3
+</code></pre>
+<p>Limit inspection to one folder when the wiki contains several conventions:</p>
+<pre><code class="hljs language-bash">daftari schema infer --vault ~/my-vault --scope notes
+daftari schema diff --vault ~/my-vault --scope notes --json
+</code></pre>
+<p>Nested folders are included. A named scope that does not exist fails; an
+existing empty folder returns an empty report. Real-path confinement prevents
+symlink aliases from escaping the scope or double-counting a document.</p>
+<p>Malformed or unreadable documents are listed as skipped evidence. Problem
+categories and examples are bounded so one noisy corpus cannot produce an
+unusable report.</p>
+<h2 id="2-plan-an-obsidian-import">2. Plan an Obsidian import</h2>
+<pre><code class="hljs language-bash">daftari import obsidian ~/my-vault --plan
+</code></pre>
+<p>The plan shows which files would receive missing Daftari frontmatter. Existing
+body text and existing frontmatter fields are preserved.</p>
+<p>The importer derives:</p>
+<ul>
+<li><code>collection</code> from the folder;</li>
+<li>dates from Git history, falling back to file modification time;</li>
+<li>conservative lifecycle and confidence defaults;</li>
+<li>Obsidian inline tags into <code>tags</code>; and</li>
+<li>a Web Clipper <code>source</code> value into <code>sources</code>.</li>
+</ul>
+<p>Wikilinks remain as written; Daftari resolves them without rewriting the body.</p>
+<h2 id="3-apply-one-scope">3. Apply one scope</h2>
+<p>Start with a folder whose contents you understand:</p>
+<pre><code class="hljs language-bash">daftari import obsidian ~/my-vault --apply --scope notes
+</code></pre>
+<p>The default workflow asks for ratification per folder. <code>--yes</code> skips that
+prompt and should be reserved for a reviewed plan or automation with an
+equivalent gate.</p>
+<p>Import fills only missing Daftari fields. It does not continuously watch the
+vault; rerun the importer when newly added files need metadata.</p>
+<p>After applying, inspect the Git diff before allowing an agent to write:</p>
+<pre><code class="hljs language-bash">git -C ~/my-vault status --short
+git -C ~/my-vault diff --<span class="hljs-built_in">stat</span>
+daftari schema diff --vault ~/my-vault
+</code></pre>
+<h2 id="cloud-synced-folders">Cloud-synced folders</h2>
+<p>A live <code>.git/</code> directory contains frequently changing databases and lock files.
+Copying it through iCloud, Dropbox, or another folder-sync product risks
+corruption.</p>
+<p>Keep Git's data outside the synchronized tree:</p>
+<pre><code class="hljs language-bash">daftari import obsidian \
+  <span class="hljs-string">"<span class="hljs-variable">$HOME</span>/Library/Mobile Documents/.../my-vault"</span> \
+  --apply \
+  --scope notes \
+  --external-git-dir
+</code></pre>
+<p>This writes <code>git_dir: external</code> to <code>.daftari/config.yaml</code> and uses Git's
+separate-directory layout. The vault contains only a small static <code>.git</code> file;
+repository data lives under <code>~/.local/share/daftari/git/</code> unless an explicit
+path is supplied:</p>
+<pre><code class="hljs language-bash">daftari import obsidian ~/my-vault \
+  --apply \
+  --external-git-dir=/path/to/git-data
+</code></pre>
+<p>Notes can continue syncing across devices. Git history remains device-local
+unless you separately configure a Git remote or Daftari storage backing.</p>
+<h2 id="generic-markdown-with-backfill">Generic markdown with <code>backfill</code></h2>
+<p>The Obsidian importer wraps the lower-level Git-driven migration used for any
+markdown tree:</p>
+<pre><code class="hljs language-bash">daftari backfill --vault ~/my-wiki --plan
+daftari backfill --vault ~/my-wiki --apply --scope specs
+</code></pre>
+<p>Use <code>backfill</code> when no Obsidian-specific tag or Web Clipper mapping is needed.
+The same plan-first, scope-first review sequence applies.</p>
+<h2 id="open-knowledge-format">Open Knowledge Format</h2>
+<p><a href="https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing/">Open Knowledge Format (OKF)</a>
+describes a portable markdown-and-frontmatter knowledge bundle. Daftari can
+export a vault to OKF or adopt an OKF bundle.</p>
+<h3 id="export">Export</h3>
+<pre><code class="hljs language-bash">daftari okf <span class="hljs-built_in">export</span> ./my-vault --out ./okf-bundle
+daftari okf <span class="hljs-built_in">export</span> ./my-vault --out ./okf-bundle --collection pricing
+</code></pre>
+<p>Every document becomes an OKF concept document. A Daftari sidecar preserves
+native fields for lossless round trips; generated <code>index.md</code> and <code>log.md</code> files
+provide discovery and history. Trust signals map conservatively from native
+metadata. Daftari never invents a <code>verified</code> claim from authorship alone.</p>
+<h3 id="import">Import</h3>
+<pre><code class="hljs language-bash">daftari okf import ./okf-bundle --into ./my-vault --dry-run
+daftari okf import ./okf-bundle --into ./my-vault
+</code></pre>
+<p>A Daftari-produced bundle round-trips through its sidecar. Foreign bundles
+land conservatively as draft accumulation documents unless explicit trust
+signals justify a stronger mapping. Deprecated source material remains
+deprecated; <code>stale_after</code> maps to <code>ttl_days</code>; fields without a lossless native
+slot remain under <code>okf_*</code> keys.</p>
+<p>An imported <code>Attested Computation</code> does not automatically receive <code>tier: source</code>. Source-tier immutability is an enforcement boundary and must be
+granted deliberately with <code>vault_set_tier</code>, including a reason in provenance.</p>
+<h2 id="langgraph-store-imports">LangGraph store imports</h2>
+<p><code>daftari import langgraph-store &#x3C;vault> --dsn &#x3C;postgres-url> --plan</code> previews
+semantic memories from a read-only LangGraph store connection. Use <code>--apply --yes</code> instead of <code>--plan</code> to write the notes and commit them.</p>
+<p>New filenames use a SHA-256 hash of the full provider, namespace, and source
+key, independent of the memory title. Imports reuse existing notes in the
+target collection by their LangGraph provenance, including filenames created
+by older versions. Changing a source title therefore updates the same note.
+The plan preview shows the reused paths.</p>
+<p>If multiple existing notes claim the same source, a matching note has
+ambiguous provenance, or a destination belongs to another document, import
+stops before writing. Reconcile conflicting notes before retrying. Keep the
+import tags, source reference, and provenance section intact so future imports
+can recognize legacy notes. The vault ignore list applies to legacy and new destinations. Repair malformed YAML in matching imported notes before retrying. Symlink destinations are rejected. Validation happens before writes;
+this does not provide rollback after a runtime filesystem or commit failure.</p>
+<h2 id="adoption-checklist">Adoption checklist</h2>
+<ul>
+<li>Back up the original folder before the first apply.</li>
+<li>Run <code>schema infer</code> before declaring extensions.</li>
+<li>Treat malformed documents as missing evidence, not as ignorable noise.</li>
+<li>Run an import plan and review the diff.</li>
+<li>Apply one representative scope first.</li>
+<li>Use an external Git directory for every cloud-synced folder.</li>
+<li>Re-run schema diff after adoption.</li>
+<li>Connect an MCP client only after the files and config match the intended
+access boundary.</li>
+</ul>
+<h2 id="related-guides">Related guides</h2>
+<ul>
+<li><a href="schema-extensions.html">Schema extensions</a> — declare project-specific fields.</li>
+<li><a href="getting-started.html">Getting started</a> — connect an MCP client after adoption.</li>
+<li><a href="deployment.html">Deployment and access</a> — roles, federation, and backups.</li>
+<li><a href="file-format.html">File format</a> — built-in metadata fields.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/curation-workflow.html">Next · Review a vault</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#choose-an-adoption-path">Choose an adoption path</a><a href="#1-inspect-the-existing-schema">1. Inspect the existing schema</a><a href="#2-plan-an-obsidian-import">2. Plan an Obsidian import</a><a href="#3-apply-one-scope">3. Apply one scope</a><a href="#cloud-synced-folders">Cloud-synced folders</a><a href="#generic-markdown-with-backfill">Generic markdown with backfill</a><a href="#open-knowledge-format">Open Knowledge Format</a><a href="#langgraph-store-imports">LangGraph store imports</a><a href="#adoption-checklist">Adoption checklist</a><a href="#related-guides">Related guides</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

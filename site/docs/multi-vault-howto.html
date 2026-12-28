@@ -1,0 +1,457 @@
+<!doctype html>
+<!-- Generated from docs/multi-vault-howto.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multi-Vault How-To · Daftari</title>
+  <meta name="description" content="How to run one agent across several Daftari vaults using daftari-router .">
+  <link rel="canonical" href="https://daftari.dev/docs/multi-vault-howto.html">
+  <meta property="og:title" content="Multi-Vault How-To · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html">Obsidian Desktop</a><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html" aria-current="page">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Use a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/multi-vault-howto.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="multi-vault-how-to">Multi-Vault How-To</h1>
+<p>How to run one agent across several Daftari vaults using <code>daftari-router</code>.</p>
+<blockquote>
+<p><strong>Status:</strong> The router ships in <code>packages/router/</code>. Phase 1 covers fan-out
+read/search, per-vault dispatch for writes, and a 14-tool surface. See
+<a href="https://github.com/mavaali/daftari/blob/main/packages/router/README.md">packages/router/README.md</a> for the full
+reference; this guide is the task-oriented walkthrough.</p>
+</blockquote>
+<hr>
+<h2 id="when-to-use-the-router">When to use the router</h2>
+<p>Use it when you have <strong>more than one vault</strong> and want a <strong>single MCP
+connection</strong> that spans them — e.g. a <code>devops</code> vault for runbooks, a <code>product</code>
+vault for specs, an <code>intel</code> vault for competitive notes. The router boots one
+<code>daftari</code> child per vault and routes each tool call to the right one (or fans
+out and merges).</p>
+<p>If you only have one vault, you don't need the router — point your MCP client
+at <code>daftari</code> directly.</p>
+<hr>
+<h2 id="quick-start-3-steps">Quick start (3 steps)</h2>
+<p>The router spawns one <code>daftari</code> child process per vault, so daftari must be
+findable on PATH. Install it globally first:</p>
+<pre><code class="hljs language-bash">npm install -g daftari
+</code></pre>
+<p>(If you want to develop against a local daftari build, pass
+<code>--daftari-bin /absolute/path/to/dist/cli.js</code> to the router below.
+<code>chmod +x</code> that file first — <code>tsc</code> doesn't set the execute bit.)</p>
+<p>The <code>role:</code> you set on each vault below must exist in that vault's
+<code>.daftari/config.yaml</code>. The <code>--init</code> scaffold ships with <code>analyst</code>,
+<code>researcher</code>, and <code>admin</code>; using a role name that isn't declared makes
+the server treat the agent as a deny-all guest. Customize each vault's
+<code>config.yaml</code> to add <code>reader</code>/<code>writer</code>/whatever before pointing the
+router at it.</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># 1. Initialize each vault (skip any that already exist)</span>
+npx daftari --init ~/vaults/devops
+npx daftari --init ~/vaults/product
+npx daftari --init ~/vaults/intel
+
+<span class="hljs-comment"># 2. Write vaults.yaml</span>
+<span class="hljs-built_in">cat</span> > ~/vaults.yaml &#x3C;&#x3C;<span class="hljs-string">'EOF'</span>
+router:
+  transport: stdio
+
+vaults:
+  devops:
+    path: ~/vaults/devops
+    user: agent
+    role: admin
+    description: <span class="hljs-string">"Runbooks, incident playbooks, infra architecture"</span>
+  product:
+    path: ~/vaults/product
+    user: agent
+    role: admin
+    description: <span class="hljs-string">"Product specs, roadmap decisions, customer research"</span>
+  intel:
+    path: ~/vaults/intel
+    user: agent
+    role: admin
+    description: <span class="hljs-string">"Competitive analysis, market positioning, pricing"</span>
+
+defaults:
+  search_limit: 10
+EOF
+
+<span class="hljs-comment"># 3. Start the router</span>
+npx daftari-router --config ~/vaults.yaml
+</code></pre>
+<p>The router now speaks MCP over stdio. Point any MCP client at this command
+instead of <code>daftari</code> and the client sees a single vault surface that secretly
+spans three.</p>
+<hr>
+<h2 id="mental-model">Mental model</h2>
+<pre><code>                MCP client (Claude / agent)
+                            │
+                            ▼
+                    daftari-router        ← one process, one MCP surface
+                   ┌────┬────┬────┐
+                   ▼    ▼    ▼
+                devops product intel     ← one daftari child per vault
+</code></pre>
+<p>Every tool the router exposes is one of two shapes:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Shape Behavior Examples"><table>
+<thead>
+<tr>
+<th>Shape</th>
+<th>Behavior</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>vault-required</strong></td>
+<td>Errors without a <code>vault</code> arg or vault-prefixed path</td>
+<td><code>vault_read</code>, <code>vault_write</code>, <code>vault_patch</code>, <code>vault_append</code>, <code>vault_promote</code>, <code>vault_deprecate</code>, <code>vault_tension_log</code>, <code>vault_search_related</code>, <code>vault_provenance</code></td>
+</tr>
+<tr>
+<td><strong>fan-out</strong></td>
+<td>No <code>vault</code> arg → run against every child, merge results. With <code>vault</code> arg (or a vault-prefixed <code>path</code>) → run against one</td>
+<td><code>vault_search</code>, <code>vault_index</code>, <code>vault_lint</code>, <code>vault_status</code>, <code>vault_themes</code>, <code>vault_reindex</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Writes never fan out. If you don't specify a vault for a write, it's rejected.
+That's deliberate — silent multi-write is the kind of footgun the router
+refuses to enable.</p>
+<hr>
+<h2 id="connect-from-claude-desktop">Connect from Claude Desktop</h2>
+<p>Edit <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>:</p>
+<pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"mcpServers"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">"daftari"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">"command"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"npx"</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">"args"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">"daftari-router"</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">"--config"</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">"/absolute/path/to/vaults.yaml"</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Use an absolute path for the <code>--config</code> arg. Restart Claude Desktop. The 14
+<code>vault_*</code> tools appear and each one transparently routes to the right child.</p>
+<hr>
+<h2 id="common-patterns">Common patterns</h2>
+<h3 id="pattern-1-search-everywhere-at-once">Pattern 1 — Search everywhere at once</h3>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_search (no vault arg)</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"query"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"trust boundary data governance"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>The router fans the query to every child, merges by score, and returns ranked
+hits with a <code>vault:</code> field on each so the agent knows which vault it came from.</p>
+<p><strong>Caveat:</strong> merge assumes all vaults use the same embedding model. If you mix
+<code>local-minilm</code> (384-dim) and <code>openai-3-small</code> (1536-dim), rankings will be
+incoherent. Use one model across all vaults in Phase 1.</p>
+<h3 id="pattern-2-search-a-specific-vault">Pattern 2 — Search a specific vault</h3>
+<p>Two ways to scope to one vault. Both work:</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// Option A: explicit vault arg</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"query"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"k8s autoscaler"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"vault"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"devops"</span> <span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment">// Option B: not applicable for vault_search (no path argument)</span>
+</code></pre>
+<p>For tools that take a <code>path</code>, you can also use a <strong>vault-prefixed path</strong>:</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_read</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"devops:runbooks/k8s-autoscaler.md"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>The router strips the <code>devops:</code> prefix before forwarding to the child. Vault
+names cannot contain <code>:</code>, and document paths cannot start with a segment that
+collides with a vault name followed by <code>:</code>.</p>
+<h3 id="pattern-3-write-to-a-specific-vault">Pattern 3 — Write to a specific vault</h3>
+<p>Writes are vault-required. Pick one:</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_write — with explicit vault arg</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"vault"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"product"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"specs/onboarding-v2.md"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:claude-code"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"frontmatter"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-comment">/* … */</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"body"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"# Onboarding v2\n\n…"</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_write — with vault-prefixed path</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"product:specs/onboarding-v2.md"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:claude-code"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"frontmatter"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-comment">/* … */</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"body"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"# Onboarding v2\n\n…"</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Tools whose path argument isn't called <code>path</code> (<code>vault_provenance</code> uses
+<code>filePath</code>; <code>vault_tension_log</code> uses <code>sourceA</code>/<code>sourceB</code>) require the
+explicit <code>vault:</code> arg — the prefix shorthand doesn't apply.</p>
+<h3 id="pattern-4-inspect-health-across-all-vaults">Pattern 4 — Inspect health across all vaults</h3>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_status (no vault arg)</span>
+<span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Returns an aggregate health roll-up (summed <code>fileCount</code>, <code>invalidCount</code>,
+<code>stalenessDistribution</code>, etc.) plus a per-vault breakdown under
+<code>byVault.{name}</code>. <code>vault_lint</code> has the same shape: top-level aggregates
+plus <code>byVault.{name}</code> with the raw per-child result.</p>
+<p><code>vault_index</code> and <code>vault_themes</code> are different — they return a <strong>flat list</strong>
+(<code>entries</code> or <code>themes</code>) where each row carries a <code>vault:</code> field and a
+vault-prefixed path. There is no <code>byVault</code> map; consumers group by the
+<code>vault</code> field on each row.</p>
+<h3 id="pattern-5-reindex-one-vault-not-all">Pattern 5 — Reindex one vault, not all</h3>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_reindex</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"vault"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"devops"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Without <code>vault</code>, every child reindexes. With <code>vault</code>, only that one. Useful
+when one vault changed under the router (e.g. you pulled new docs into
+<code>~/vaults/devops</code> from git outside the agent loop).</p>
+<hr>
+<h2 id="tool-reference-one-line-each">Tool reference (one line each)</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 2 · Tool No vault With vault"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>No <code>vault</code></th>
+<th>With <code>vault</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vault_read</code></td>
+<td>error</td>
+<td>reads from named vault</td>
+</tr>
+<tr>
+<td><code>vault_write</code></td>
+<td>error</td>
+<td>writes to that vault</td>
+</tr>
+<tr>
+<td><code>vault_patch</code></td>
+<td>error</td>
+<td>patches in that vault</td>
+</tr>
+<tr>
+<td><code>vault_append</code></td>
+<td>error</td>
+<td>appends to that vault</td>
+</tr>
+<tr>
+<td><code>vault_promote</code></td>
+<td>error</td>
+<td>promotes in that vault</td>
+</tr>
+<tr>
+<td><code>vault_deprecate</code></td>
+<td>error</td>
+<td>deprecates in that vault</td>
+</tr>
+<tr>
+<td><code>vault_tension_log</code></td>
+<td>error</td>
+<td>logs in that vault</td>
+</tr>
+<tr>
+<td><code>vault_provenance</code></td>
+<td>error</td>
+<td>provenance from that vault</td>
+</tr>
+<tr>
+<td><code>vault_search_related</code></td>
+<td>error</td>
+<td>related-docs in that vault</td>
+</tr>
+<tr>
+<td><code>vault_search</code></td>
+<td>fan-out + merge by score</td>
+<td>search only that vault</td>
+</tr>
+<tr>
+<td><code>vault_index</code></td>
+<td>aggregate across all</td>
+<td>filtered to that vault</td>
+</tr>
+<tr>
+<td><code>vault_status</code></td>
+<td>aggregate + per-vault</td>
+<td>health of that vault</td>
+</tr>
+<tr>
+<td><code>vault_lint</code></td>
+<td>aggregate + per-vault</td>
+<td>lint that vault</td>
+</tr>
+<tr>
+<td><code>vault_themes</code></td>
+<td>merged across all</td>
+<td>themes from that vault</td>
+</tr>
+<tr>
+<td><code>vault_reindex</code></td>
+<td>reindex all</td>
+<td>reindex that vault</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="adding-a-vault-later">Adding a vault later</h2>
+<ol>
+<li><code>npx daftari --init ~/vaults/&#x3C;newvault></code></li>
+<li>Append a block to <code>vaults.yaml</code>:
+<pre><code class="hljs language-yaml"><span class="hljs-attr">vaults:</span>
+  <span class="hljs-attr">newvault:</span>
+    <span class="hljs-attr">path:</span> <span class="hljs-string">~/vaults/newvault</span>
+    <span class="hljs-attr">user:</span> <span class="hljs-string">agent</span>
+    <span class="hljs-attr">role:</span> <span class="hljs-string">admin</span>
+    <span class="hljs-attr">description:</span> <span class="hljs-string">"What this vault is for"</span>
+</code></pre>
+</li>
+<li>Restart the router (SIGINT, then re-run). Phase 1 has no hot-reload.</li>
+</ol>
+<hr>
+<h2 id="removing-a-vault">Removing a vault</h2>
+<ol>
+<li>Stop the router.</li>
+<li>Delete the vault's block from <code>vaults.yaml</code>.</li>
+<li>Restart. The child process is no longer spawned. The vault's files are
+untouched — delete the directory only if you mean it.</li>
+</ol>
+<hr>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 3 · Symptom Cause Fix"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>error: vault required</code></td>
+<td>Called a vault-required tool without <code>vault:</code> arg or prefix</td>
+<td>Pass <code>vault: "name"</code> or use <code>name:path/to/doc.md</code></td>
+</tr>
+<tr>
+<td>Search returns hits from only one vault</td>
+<td>One vault is empty, or its child crashed</td>
+<td>Check the router's stderr for child-startup failures</td>
+</tr>
+<tr>
+<td>Search rankings look wrong across vaults</td>
+<td>Mixed embedding models</td>
+<td>Use one embedding provider across all vaults in Phase 1</td>
+</tr>
+<tr>
+<td><code>vault not found: foo</code></td>
+<td>Typo, or vault missing from <code>vaults.yaml</code></td>
+<td>Compare the arg to the YAML keys</td>
+</tr>
+<tr>
+<td>Router exits immediately on start</td>
+<td>A child's daftari version is too old</td>
+<td>Each child needs daftari >= 1.10.0</td>
+</tr>
+<tr>
+<td><code>tool catalog mismatch</code> warning</td>
+<td>Children expose different tool sets</td>
+<td>Match daftari versions across all vaults</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="caveats-phase-1">Caveats (Phase 1)</h2>
+<ul>
+<li><strong>One embedding model across all vaults</strong> — search merge does not normalize
+cross-model scores.</li>
+<li><strong>Tool catalog seeded from the first child</strong> — if vaults expose different
+daftari versions, the router only surfaces the first child's tools.</li>
+<li><strong>Vault names cannot contain <code>:</code></strong> — reserved as the path-prefix separator.</li>
+<li><strong>Writes never fan out</strong> — ambiguous writes are silently rejected.</li>
+<li><strong>No auth layer</strong> — the router inherits each child's RBAC. Run on trusted
+infrastructure.</li>
+<li><strong>No hot-reload of <code>vaults.yaml</code></strong> — restart the router after edits.</li>
+<li><strong>No child auto-restart</strong> — if a child crashes, the router stays up but
+that vault is offline until restart.</li>
+</ul>
+<hr>
+<h2 id="agent-quick-reference">Agent quick reference</h2>
+<p>If you're an agent reading this doc to learn the surface, this is what you
+need to know in one block:</p>
+<pre><code>- Every tool may take an optional `vault: &#x3C;name>` arg.
+- Write/curate tools (write, append, promote, deprecate, tension_log) REQUIRE
+  a vault. Pass `vault: "&#x3C;name>"` or prefix the path: `&#x3C;name>:path/to/doc.md`.
+- Read/lookup tools that take a path (read, search_related, provenance) also
+  require a vault; same two ways to supply it.
+- `vault_search` with no `vault` arg fans out across all vaults and merges
+  results by score. Each hit carries a `vault:` field.
+- `vault_status`, `vault_lint`, `vault_index`, `vault_themes` aggregate
+  across vaults when called with no `vault` arg.
+- `vault_reindex` with no `vault` arg reindexes every vault. Slow — only do
+  this if you mean it.
+- When a tool errors with "vault required", retry with `vault:` filled in.
+- Vault names appear in `vault_status` output under `byVault.{name}`. Use
+  that as the source of truth for which vault names are valid.
+- For `vault_index` and `vault_themes`, group results by the `vault:` field
+  on each row rather than looking for a `byVault` map.
+</code></pre>
+<hr>
+<h2 id="next">Next</h2>
+<ul>
+<li><a href="https://github.com/mavaali/daftari/blob/main/packages/router/README.md">packages/router/README.md</a> — reference
+documentation, architecture diagram, contributor notes.</li>
+<li><a href="getting-started.html">getting-started.md</a> — single-vault walkthrough.</li>
+<li><a href="curation-workflow.html">curation-workflow.md</a> — the lint → promote →
+deprecate loop, which works the same per-vault under the router.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/deployment.html">Next · Deployment and access</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#when-to-use-the-router">When to use the router</a><a href="#quick-start-3-steps">Quick start (3 steps)</a><a href="#mental-model">Mental model</a><a href="#connect-from-claude-desktop">Connect from Claude Desktop</a><a href="#common-patterns">Common patterns</a><a href="#tool-reference-one-line-each">Tool reference (one line each)</a><a href="#adding-a-vault-later">Adding a vault later</a><a href="#removing-a-vault">Removing a vault</a><a href="#troubleshooting">Troubleshooting</a><a href="#caveats-phase-1">Caveats (Phase 1)</a><a href="#agent-quick-reference">Agent quick reference</a><a href="#next">Next</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

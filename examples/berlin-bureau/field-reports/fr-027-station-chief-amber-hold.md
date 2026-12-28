@@ -1,7 +1,14 @@
 ---
 title: "FR-027 — Station Chief: AMBER SIGNAL hold pending tension resolution"
-source_reliability: "A1"
+domain: accumulation
+collection: field-reports
+status: canonical
+confidence: high
 created: 1971-04-18
+updated: 1971-04-18
+updated_by: human:station-chief
+provenance: direct
+source_reliability: "A1"
 ---
 
 > [!source] Chief of Station, Berlin, internal directive cable, 1971-04-18
