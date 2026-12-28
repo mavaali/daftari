@@ -398,7 +398,7 @@ export async function restoreVault(
     if (unsupportedBackslashKey(relPath)) {
       const reason =
         sep === "\\"
-          ? "Restore filenames containing literal backslashes on a POSIX filesystem."
+          ? "Windows cannot represent a literal backslash in a filename. Restore this backup on a POSIX filesystem."
           : "A backslash would produce an ambiguous or excluded path.";
       return err(new Error(`manifest path is not canonical: ${relPath}. ${reason}`));
     }

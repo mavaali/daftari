@@ -179,6 +179,22 @@ describe("canonical-path & collection RBAC on write lifecycle tools", () => {
     );
   });
 
+  it("checks the merge destination before opening either source", async () => {
+    const result = await vaultMerge(
+      vault,
+      {
+        path_a: "public/a.md",
+        path_b: "public/b.md",
+        target_path: "restricted/merged.md",
+        body: "merged",
+        agent: "human:test",
+      },
+      PUBLIC_WRITER_PROMOTER,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toContain("access denied");
+  });
+
   it("denies vault_promote on a direct path in a collection the role cannot write", async () => {
     const restrictedDraft =
       "---\ntitle: Restricted Draft\ndomain: accumulation\ncollection: restricted\nstatus: draft\nconfidence: medium\ncreated: 2026-01-01\nupdated: 2026-01-01\nupdated_by: human:admin\nprovenance: direct\nsources: []\nsuperseded_by: null\nttl_days: null\n---\n\nbody\n";

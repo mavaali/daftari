@@ -3002,6 +3002,8 @@ export async function vaultMerge(
   // strings (and as absPaths, for a symlink), which would otherwise defeat the
   // path_a≠path_b guard and the source-is-target skip below (writing one file
   // twice in a single commit and superseding it against itself).
+  // Check all physical collections before opening the sources. A declared
+  // collection cannot authorize a merge into another target directory.
   if (access) {
     for (const col of [
       targetCollection(vaultRoot, pathA.value),
@@ -3043,21 +3045,11 @@ export async function vaultMerge(
     if (!ignored.ok) return ignored;
   }
 
-  // RBAC: a merge writes/mutates all three docs, so the caller needs write on
-  // each one's collection.
+  // Also check each source's on-disk collection using its canonical path.
   if (access) {
-    // path_a and path_b are gated on their existing on-disk collections using
-    // their canonical relPath (never the raw caller string). The target is
-    // gated on the directory the merged bytes physically land in — the resolved
-    // target path's top-level dir — NOT the caller-declared collection
-    // (override or path_a's raw value). Keying the target gate off a declared
-    // string let a role with write on collection A write the merge result into
-    // collection B by pointing target_path at B while declaring `collection: A`
-    // (S1, same shape as vault_write).
     const collections = [
       collectionOf(resolvedA.value.relPath, parsedA.value.frontmatter),
       collectionOf(resolvedB.value.relPath, parsedB.value.frontmatter),
-      targetCollection(vaultRoot, targetPath.value),
     ];
     for (const collection of collections) {
       const gate = requireWriteAccess(access, collection);

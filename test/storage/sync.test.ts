@@ -341,7 +341,16 @@ describe("storage sync engine (#6)", () => {
       const target = join(mkdtempSync(join(tmpdir(), "daftari-restore-noncanon-t-")), "vault");
       const restored = await restoreVault(target, backend);
       expect(restored.ok).toBe(false);
-      if (!restored.ok) expect(restored.error.message).toContain("not canonical");
+      if (!restored.ok) {
+        expect(restored.error.message).toContain("not canonical");
+        if (poisoned.includes("\\")) {
+          expect(restored.error.message).toContain(
+            process.platform === "win32"
+              ? "Windows cannot represent a literal backslash"
+              : "ambiguous or excluded path",
+          );
+        }
+      }
       expect(existsSync(join(target, ".git", "config"))).toBe(false);
       expect(existsSync(join(target, ".git", "hooks", "pre-commit"))).toBe(false);
       rmSync(target, { recursive: true, force: true });
