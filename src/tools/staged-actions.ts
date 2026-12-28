@@ -18,8 +18,10 @@
 // between its write and its decision is refused — never re-applied — until a
 // human resolves it with resolve_interrupted.
 
+import { isDeepStrictEqual } from "node:util";
 import { acquireLock, mintLeaseHolder, openLockDb, releaseLock } from "../access/locks.js";
 import { type AccessContext, canRatify, canRead, canWrite, isProposeOnly } from "../access/rbac.js";
+import { type LandedAssertion, recordPositionTensions } from "../curation/position-tensions.js";
 import {
   getStagedActionById,
   nowISO,
@@ -269,6 +271,8 @@ export interface RatifyResult {
   decision: "approve" | "reject" | "resolve";
   applied: boolean;
   commit?: string;
+  tension_ids?: string[];
+  tension_error?: string;
   // True when the vault runs shadow_mode (§11.5): the dispatch was computed
   // and shadow-logged but nothing was written, so the action stays pending.
   shadow?: boolean;
@@ -326,7 +330,8 @@ async function settleLandedWrite(
   vaultRoot: string,
   action: StagedAction,
   resolver: string,
-): Promise<Result<string | null, Error>> {
+  access?: AccessContext,
+): Promise<Result<{ commit: string | null; assertion?: LandedAssertion }, Error>> {
   const refuse = (why: string): Error =>
     new Error(
       `vault_ratify: cannot resolve ${action.id} as "landed" — ${why}. If its ` +
@@ -353,6 +358,7 @@ async function settleLandedWrite(
       held.push(p);
     }
 
+    let assertion: LandedAssertion | undefined;
     const onDisk = await readFile(absPaths.get(target) as string);
     if (!onDisk.ok) return err(refuse(`${target} is not on disk`));
     const diff =
@@ -360,18 +366,40 @@ async function settleLandedWrite(
         ? (action.proposedDiff as Record<string, unknown>)
         : {};
     if (
-      (action.actionType === "write" || action.actionType === "merge") &&
-      typeof diff.body === "string"
+      action.assertedPositionId ||
+      ((action.actionType === "write" || action.actionType === "merge") &&
+        typeof diff.body === "string")
     ) {
       const parsed = parseDocument(onDisk.value);
-      if (!parsed.ok || parsed.value.content.trim() !== diff.body.trim()) {
+      if (
+        !parsed.ok ||
+        typeof diff.body !== "string" ||
+        parsed.value.content.trim() !== diff.body.trim()
+      ) {
         return err(refuse(`${target} on disk differs from the action's proposed body`));
+      }
+      // Assertions leave the body untouched. A body match cannot prove
+      // that the position landed. Compare the typed snapshots under lease.
+      if (action.assertedPositionId) {
+        const { positions, title, collection } = parsed.value.frontmatter;
+        if (access && !canWrite(access.role, collection))
+          return err(new Error("access denied: cannot recover this assertion"));
+        if (!diff.frontmatter || typeof diff.frontmatter !== "object" || !action.baseVersion) {
+          return err(refuse("the staged assertion has no verifiable proposal"));
+        }
+        const expected = validateFrontmatter(diff.frontmatter as Record<string, unknown>)
+          .frontmatter.positions;
+        const newPosition = positions?.find((p) => p.id === action.assertedPositionId);
+        if (!positions || !newPosition || !isDeepStrictEqual(expected, positions)) {
+          return err(refuse(`${target} differs from the proposed positions`));
+        }
+        assertion = { title, positions, newPosition, recovery: true };
       }
     }
 
     const config = loadConfig(vaultRoot);
     if (!config.ok) return config;
-    if (!config.value.autoCommit) return ok(null);
+    if (!config.value.autoCommit) return ok({ commit: null, assertion });
 
     // Only paths still on disk: a missing merge source is not this action's
     // doing, and committing its deletion would put it in this action's name.
@@ -386,7 +414,7 @@ async function settleLandedWrite(
         if (st.value.length > 0) uncommitted.push(p);
       }
     }
-    if (uncommitted.length === 0) return ok(null);
+    if (uncommitted.length === 0) return ok({ commit: null, assertion });
 
     const agent = action.ratifiedBy ?? resolver;
     const identity = commitIdentity(agent, action.decidedByPrincipal ?? undefined);
@@ -407,7 +435,7 @@ async function settleLandedWrite(
         ),
       );
     }
-    return ok(committed.value.hash);
+    return ok({ commit: committed.value.hash, assertion });
   } finally {
     for (const p of held) releaseLock(db, p, holder);
     db.close();
@@ -632,11 +660,16 @@ async function decideLocked(
     // target must be on disk (and match the payload, for actions that carry
     // one); a write that landed but never reached git is committed now.
     let landedCommit: string | null = null;
+    let recovered: LandedAssertion | undefined;
     if (resolution === "landed") {
-      const settledWrite = await settleLandedWrite(vaultRoot, action, principal.value);
+      const settledWrite = await settleLandedWrite(vaultRoot, action, principal.value, access);
       if (!settledWrite.ok) return settledWrite;
-      landedCommit = settledWrite.value;
+      landedCommit = settledWrite.value.commit;
+      recovered = settledWrite.value.assertion;
     }
+    const tensions = recovered
+      ? await recordPositionTensions(vaultRoot, action.targetPath, recovered)
+      : {};
     const settled = await recordDecision(
       vaultRoot,
       id.value,
@@ -649,6 +682,7 @@ async function decideLocked(
       decision: "resolve",
       applied: false,
       resolved_interrupted: resolution,
+      ...tensions,
       ...(landedCommit ? { commit: landedCommit } : {}),
     });
   }
@@ -685,6 +719,7 @@ async function decideLocked(
   // dispatch — validate it once, up front. A malformed payload errors and
   // leaves the action pending, same contract as a malformed supersede diff.
   let writePayload: { frontmatter: Record<string, unknown>; body: string } | null = null;
+  let assertion: LandedAssertion | undefined;
   if (action.actionType === "write") {
     if (diff.frontmatter === null || typeof diff.frontmatter !== "object") {
       return err(
@@ -736,6 +771,17 @@ async function decideLocked(
         mergedRaw,
         gateConfig.value.schemaExtensions,
       );
+      // Only the trusted proposal envelope identifies an assertion. Reuse
+      // the validated snapshot that the base_version check protects. Never
+      // infer authorship from the rationale, the approver or a generic diff.
+      if (action.assertedPositionId) {
+        const positions = frontmatter.positions;
+        const newPosition = positions?.find((p) => p.id === action.assertedPositionId);
+        if (!action.baseVersion || !positions || !newPosition || newPosition.superseded_by) {
+          return err(new Error(`vault_ratify: invalid staged assertion ${id.value}`));
+        }
+        assertion = { title: frontmatter.title, positions, newPosition };
+      }
       if (frontmatter.status === "canonical") {
         // Splice the merged post-state in as a synthetic doc (replacing any
         // existing doc at the target) and reuse the promote gate wholesale.
@@ -1088,6 +1134,10 @@ async function decideLocked(
     return ok({ action_id: id.value, decision, applied: false, shadow: true });
   }
 
+  const tensions = assertion
+    ? await recordPositionTensions(vaultRoot, action.targetPath, assertion)
+    : {};
+
   const recorded = await recordDecision(
     vaultRoot,
     id.value,
@@ -1111,6 +1161,7 @@ async function decideLocked(
     action_id: id.value,
     decision,
     applied: true,
+    ...tensions,
     ...(dispatched.value.commit ? { commit: dispatched.value.commit } : {}),
   });
 }
@@ -1153,6 +1204,16 @@ const ratifyOutputSchema: Record<string, unknown> = {
       description: "True only when the dispatch actually wrote; false on reject and in shadow mode",
     },
     commit: { type: "string", description: "Git commit the applied write landed in" },
+    tension_ids: {
+      type: "array",
+      items: { type: "string" },
+      description: "New positional disagreements recorded for an approved assertion",
+    },
+    tension_error: {
+      type: "string",
+      description:
+        "Assertion applied but tension logging failed. Inspect position integrity before relying on warnings.",
+    },
     // §11.5: computed and shadow-logged but not written — the action stays
     // pending for a live ratification later.
     shadow: { type: "boolean" },

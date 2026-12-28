@@ -147,6 +147,9 @@ export interface StagedAction {
   // the staleness check for it exactly as it does today (backward compat —
   // last-write-wins, unchanged).
   baseVersion: string | null;
+  // The authenticated assertion's new position, outside caller-controlled
+  // proposed_diff. Older and generic write proposals carry no such marker.
+  assertedPositionId?: string;
 }
 
 export interface StageActionInput {
@@ -168,6 +171,7 @@ export interface StageActionInput {
   // proposal replayed against a document that changed since staging fails
   // loudly as a stale write instead of silently overwriting the change.
   baseVersion?: string;
+  assertedPositionId?: string;
 }
 
 export interface DecisionInput {
@@ -233,6 +237,7 @@ interface RawRecord {
   decided_by_kind?: string | null;
   run_id?: string | null;
   base_version?: string | null;
+  asserted_position_id?: string;
   // Forensic note on a reopening `pending` record (8i1l); collapse ignores it.
   reopen_reason?: string;
 }
@@ -285,6 +290,7 @@ function collapse(records: RawRecord[]): Map<string, StagedActionRow> {
         decided_by_kind: null,
         run_id: rec.run_id ?? null,
         base_version: rec.base_version ?? null,
+        asserted_position_id: rec.asserted_position_id,
       });
     } else {
       // Decision record — only meaningful if the proposal was already seen.
@@ -328,6 +334,7 @@ function rowToStagedAction(row: StagedActionRow): StagedAction {
     decidedByKind: asKind(row.decided_by_kind),
     runId: row.run_id ?? null,
     baseVersion: row.base_version ?? null,
+    ...(row.asserted_position_id ? { assertedPositionId: row.asserted_position_id } : {}),
   };
 }
 
@@ -419,6 +426,7 @@ function appendProposalRecord(
     status: "pending",
     rationale: input.rationale.trim(),
     proposed_diff: JSON.stringify(input.proposedDiff),
+    ...(input.assertedPositionId ? { asserted_position_id: input.assertedPositionId } : {}),
     ...(input.runId && input.runId.trim().length > 0 ? { run_id: input.runId.trim() } : {}),
     ...(input.baseVersion && input.baseVersion.length > 0
       ? { base_version: input.baseVersion }
