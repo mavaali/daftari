@@ -65,6 +65,7 @@ process.chdir(ROOT);
 
 const {
 	sqlite: BSQ_VERSION,
+	sharpMac: SHARP_DARWIN_VERSION,
 	sharpWindows: SHARP_WIN32_VERSION,
 	vecWindows: SQLITE_VEC_VERSION,
 } = nativeVersions(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages);
@@ -262,7 +263,7 @@ try {
 		});
 	}
 
-	checkNativeFiles([...nativeTargets.map(stagedBin), sharpNode, sqliteVecDll]);
+	checkNativeFiles([...nativeTargets.map(stagedBin), sharpNode, sqliteVecDll], SHARP_DARWIN_VERSION);
 
 	section('Validate manifest');
 	run('npx --yes @anthropic-ai/mcpb validate manifest.json');
