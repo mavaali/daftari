@@ -221,6 +221,44 @@ describe("storage sync engine (#6)", () => {
     rmSync(target, { recursive: true, force: true });
   });
 
+  it.skipIf(process.platform === "win32")(
+    "round-trips a literal backslash separately from the corresponding directory on POSIX",
+    async () => {
+      const name = "notes\\a.md";
+      writeFileSync(join(vault, name), "# literal\n", { mode: 0o600 });
+      expect((await syncVault(vault, backend)).ok).toBe(true);
+
+      const target = join(backing, "restored");
+      const restored = await restoreVault(target, backend);
+      if (!restored.ok) throw restored.error;
+      expect(restored.value.restored).toBe(7);
+      expect(readFileSync(join(target, name), "utf8")).toBe("# literal\n");
+      expect(statSync(join(target, name)).mode & 0o777).toBe(0o600);
+      expect(readFileSync(join(target, "notes", "a.md"), "utf8")).toBe("# a\n");
+
+      const again = await syncVault(target, backend);
+      if (!again.ok) throw again.error;
+      expect(again.value).toMatchObject({ uploaded: 0, deleted: 0, unchanged: 7 });
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a literal name that would be excluded as a path before changing the backup",
+    async () => {
+      expect((await syncVault(vault, backend)).ok).toBe(true);
+      const before = await backend.get(MANIFEST_KEY);
+      writeFileSync(join(vault, ".git\\config"), "literal\n");
+      writeFileSync(join(vault, "notes", "a.md"), "# changed\n");
+
+      const pushed = await syncVault(vault, backend);
+      expect(pushed.ok).toBe(false);
+      if (!pushed.ok) expect(pushed.error.message).toContain(".git\\config");
+      expect(await backend.get(MANIFEST_KEY)).toEqual(before);
+      const note = await backend.get("tree/notes/a.md");
+      expect(note.ok && note.value?.toString()).toBe("# a\n");
+    },
+  );
+
   it("restore refuses a non-empty directory and an empty backing", async () => {
     const nonEmpty = await restoreVault(vault, backend);
     expect(nonEmpty.ok).toBe(false);
