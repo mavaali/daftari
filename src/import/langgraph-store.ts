@@ -269,6 +269,10 @@ function ignoredLine(plan: ImportPlan): string {
   return `  skipped (vault 'ignore' config): ${plan.ignored.length} — e.g. ${plan.ignored[0]}`;
 }
 
+function isRootCollection(collection: string): boolean {
+  return collection === "." || collection === "./";
+}
+
 export function renderPlan(plan: ImportPlan, opts: LanggraphImportOptions): string {
   const lines: string[] = [];
   lines.push(`langgraph-store import plan (dry-run — nothing written)`);
@@ -290,7 +294,7 @@ export function renderPlan(plan: ImportPlan, opts: LanggraphImportOptions): stri
     lines.push(``);
     lines.push(`  apply with:`);
     lines.push(
-      `    daftari import langgraph-store <vault> --dsn <dsn> --apply${opts.namespace ? ` --namespace ${opts.namespace}` : ""} --yes`,
+      `    daftari import langgraph-store <vault> --dsn <dsn> --apply${isRootCollection(opts.collection) ? " --collection ." : ""}${opts.namespace ? ` --namespace ${opts.namespace}` : ""} --yes`,
     );
   }
   return `${lines.join("\n")}\n`;
@@ -433,12 +437,23 @@ export async function prepareImportPlan(
   ignore: readonly string[] = [],
 ): Promise<Result<ImportPlan>> {
   try {
-    const collection = importDestination(
-      opts.vaultRoot,
-      join(opts.collection, ".").replace(/\/$/, ""),
-    );
-    if (!collection.ok) return collection;
-    const listed = await listFiles(collection.value.absPath);
+    // The vault root is a scan base only. Each note still goes through
+    // importDestination, which correctly rejects the root as a write target.
+    const root = isRootCollection(opts.collection);
+    let scanBase = opts.vaultRoot;
+    let prefix = "";
+    if (!root) {
+      const collection = importDestination(
+        opts.vaultRoot,
+        join(opts.collection, ".").replace(/\/$/, ""),
+      );
+      if (!collection.ok) return collection;
+      scanBase = collection.value.absPath;
+      prefix = `${collection.value.relPath}/`;
+    }
+    // Root imports live at <session>/<note>. Never adopt a named collection's
+    // copy of the same source when looking for a legacy filename.
+    const listed = await listFiles(scanBase, root ? "*/*.md" : "**/*.md");
     if (!listed.ok) return listed;
     const existingByRef = new Map<string, string[]>();
     const existingBodies = new Map<string, string>();
@@ -463,7 +478,8 @@ export async function prepareImportPlan(
         }
         continue;
       }
-      const { sources, tags } = parsed.value.raw;
+      const { sources, tags, collection } = parsed.value.raw;
+      if (root && (typeof collection !== "string" || !isRootCollection(collection))) continue;
       if (!Array.isArray(tags) || !tags.includes("langgraph-import")) continue;
       if (!Array.isArray(sources) || sources.length !== 1 || typeof sources[0] !== "string")
         continue;
@@ -502,7 +518,11 @@ export async function prepareImportPlan(
         continue;
       }
       byPrefix[note.namespace] = (byPrefix[note.namespace] ?? 0) + 1;
-      if (!relPath.startsWith(`${collection.value.relPath}/`) || !relPath.endsWith(".md")) {
+      if (
+        !(root
+          ? /^[^/]+\/[^/]+\.md$/.test(relPath)
+          : relPath.startsWith(prefix) && relPath.endsWith(".md"))
+      ) {
         return err(new Error(`invalid import destination: ${relPath}`));
       }
       const target = importDestination(opts.vaultRoot, relPath);

@@ -435,6 +435,44 @@ describe("runLanggraphImport with a vault ignore list", () => {
 
   const IGNORE_OPS = "version: 1\nignore:\n  - langgraph/ops\n";
 
+  it("previews root session paths without writing and keeps the root flag", async () => {
+    const vault = makeVault("version: 1\nignore:\n  - ops\n");
+    const { code, stdout } = await run(vault, "--collection", ".", "--plan");
+    expect(code).toBe(0);
+    expect(stdout).toContain("claim notes to create: 1");
+    expect(stdout).toContain("pricing/memory--");
+    expect(stdout).toContain("--collection .");
+    expect(existsSync(join(vault, "pricing"))).toBe(false);
+  });
+
+  it("updates a root legacy memory without touching the same source in a named collection", async () => {
+    const vault = makeVault("version: 1\n");
+    const row = makeRow({ value: { content: "Previous wording" } });
+    const legacy = deriveNotes([row], makeOpts(vault, { collection: "." })).notes[0];
+    const named = deriveNotes([row], makeOpts(vault)).notes[0];
+    const path = join(vault, "pricing", "old--abc12345.md");
+    mkdirSync(dirname(path), { recursive: true });
+    mkdirSync(dirname(join(vault, named.relPath)), { recursive: true });
+    writeFileSync(path, legacy.body);
+    writeFileSync(join(vault, named.relPath), named.body);
+    const { code, stdout } = await run(vault, "--collection", ".", "--apply", "--yes");
+    expect(code).toBe(0);
+    expect(stdout).toContain("wrote 2 claim notes");
+    expect(readFileSync(path, "utf8")).toContain("guaranteed 500 requests");
+    expect(existsSync(join(vault, legacy.relPath))).toBe(false);
+    expect(readFileSync(join(vault, named.relPath), "utf8")).toBe(named.body);
+    expect(existsSync(join(vault, "ops"))).toBe(true);
+  });
+
+  it.each(["", "..", "nested/.."])(
+    "rejects implicit root or parent collection %j",
+    async (collection) => {
+      const vault = makeVault("version: 1\n");
+      expect((await run(vault, "--collection", collection, "--apply", "--yes")).code).toBe(1);
+      expect(existsSync(join(vault, "pricing"))).toBe(false);
+    },
+  );
+
   it("respects ignore on a legacy destination even after a title change", async () => {
     const vault = makeVault("version: 1\nignore:\n  - langgraph/pricing/old.md\n");
     const path = join(vault, "langgraph/pricing/old.md");
