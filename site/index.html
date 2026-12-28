@@ -1,236 +1,173 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Daftari — agent memory that records how sure it is</title>
-<meta name="description" content="Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.">
-<meta property="og:title" content="Daftari — agent memory that records how sure it is">
-<meta property="og:description" content="Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.">
-<meta property="og:url" content="https://daftari.dev">
-<meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&%23128212;</text></svg>">
-<style>
-  :root {
-    --paper: #faf6ef;
-    --ink: #1f1a14;
-    --muted: #6b6257;
-    --rule: #d9d0c1;
-    --accent: #8a4b2d;
-    --accent-soft: #f0e4d8;
-    --code-bg: #221c15;
-    --code-ink: #ece4d6;
-    --max: 46rem;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #16130f;
-      --ink: #ece4d6;
-      --muted: #a0968a;
-      --rule: #373027;
-      --accent: #d98a5f;
-      --accent-soft: #2b2119;
-      --code-bg: #0d0b08;
-      --code-ink: #ece4d6;
-    }
-  }
-  * { box-sizing: border-box; margin: 0; }
-  html { scroll-behavior: smooth; }
-  body {
-    background: var(--paper);
-    color: var(--ink);
-    font: 17px/1.65 Georgia, 'Times New Roman', serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  main, footer { max-width: var(--max); margin: 0 auto; padding: 0 1.25rem; }
-  a { color: var(--accent); }
-  h1, h2 { font-weight: normal; letter-spacing: -0.01em; }
-  h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); line-height: 1.1; }
-  h2 {
-    font-size: 1.5rem;
-    margin: 3.5rem 0 1rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--rule);
-  }
-  p { margin: 0 0 1rem; }
-  .hero { padding: 5rem 0 2.5rem; }
-  .arabic { color: var(--muted); font-size: 0.55em; vertical-align: middle; margin-left: .4em; }
-  .tagline {
-    font-size: 1.35rem;
-    color: var(--muted);
-    font-style: italic;
-    margin: 1rem 0 0;
-  }
-  .etym {
-    margin-top: 1.75rem;
-    padding-left: 1rem;
-    border-left: 3px solid var(--rule);
-    color: var(--muted);
-    font-size: 0.95rem;
-  }
-  .snippet {
-    position: relative;
-    margin: 2rem 0 0.5rem;
-    background: var(--code-bg);
-    color: var(--code-ink);
-    border-radius: 8px;
-    padding: 1.1rem 1.25rem;
-    overflow-x: auto;
-  }
-  .snippet code {
-    font: 0.88rem/1.7 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    white-space: pre;
-    display: block;
-  }
-  .snippet .c { opacity: .45; }
-  .copy {
-    position: absolute; top: .6rem; right: .6rem;
-    font: 0.75rem ui-monospace, Menlo, monospace;
-    background: transparent; color: var(--code-ink);
-    border: 1px solid rgba(255,255,255,.25);
-    border-radius: 5px; padding: .25rem .6rem; cursor: pointer;
-    opacity: .7;
-  }
-  .copy:hover { opacity: 1; }
-  .mcp-note { color: var(--muted); font-size: .9rem; }
-  .law {
-    margin: 2rem 0;
-    padding: 1.25rem 1.5rem;
-    background: var(--accent-soft);
-    border-radius: 8px;
-    font-size: 1.15rem;
-    font-style: italic;
-    text-align: center;
-  }
-  ul.triple { list-style: none; padding: 0; }
-  ul.triple li { margin: 0 0 .75rem; padding-left: 1.4rem; position: relative; }
-  ul.triple li::before {
-    content: '—'; position: absolute; left: 0; color: var(--accent);
-  }
-  .layers { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 1.25rem 0; }
-  .layers th, .layers td {
-    text-align: left; vertical-align: top;
-    padding: .6rem .75rem .6rem 0;
-    border-bottom: 1px solid var(--rule);
-  }
-  .layers th { font-weight: normal; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; }
-  .layers td:first-child { white-space: nowrap; font-style: italic; }
-  .links { margin: 1.5rem 0 0; display: flex; gap: 1.5rem; flex-wrap: wrap; }
-  footer {
-    margin-top: 4rem; padding: 2rem 1.25rem 3rem;
-    border-top: 1px solid var(--rule);
-    color: var(--muted); font-size: .9rem;
-    display: flex; gap: 1.5rem; flex-wrap: wrap;
-  }
-  @media (max-width: 600px) {
-    .layers td:first-child { white-space: normal; }
-    .layers th:last-child, .layers td:last-child { display: none; }
-  }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daftari — agent memory that records how sure it is</title>
+  <meta name="description" content="Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.">
+  <link rel="canonical" href="https://daftari.dev/">
+  <meta property="og:title" content="Daftari — agent memory that records how sure it is">
+  <meta property="og:description" content="Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.">
+  <meta property="og:url" content="https://daftari.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js" defer></script>
 </head>
-<body>
-<main>
-  <section class="hero">
-    <h1>Daftari<span class="arabic">دفتری</span></h1>
-    <p class="tagline">Rent the brain. Own the memory.</p>
-    <p class="etym"><em>Daftari</em> is the Urdu word for a ledger-keeper: the person in a
-    trading house who maintained the <em>daftar</em>, the bound register where every
-    transaction was recorded, cross-referenced, and preserved. Corrections were
-    noted, not erased. The ledger got more valuable the longer it was kept.</p>
-    <p style="margin-top:1.75rem">Daftari is <strong>memory for AI agents</strong>. Each
-    belief records how sure it is: its sources, a confidence grade, and whether it
-    was stated directly or inferred. When two memories disagree, it keeps both sides
-    open instead of merging them into a clean story that isn't true. Plain markdown
-    in Git, shared by every MCP tool.</p>
-
-    <div class="snippet">
-      <button class="copy" onclick="copySnippet(this)">copy</button>
-      <code><span class="c"># create a vault, then serve it over MCP</span>
-npx daftari --init ./my-vault
-npx daftari --vault ./my-vault --user me --role admin</code>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="index.html" aria-label="Daftari home">
+        <img src="assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
     </div>
-    <p class="mcp-note">Point any MCP client at it — Claude Desktop, Claude Code, an agent SDK.</p>
-    <div class="links">
-      <a href="https://github.com/mavaali/daftari">GitHub</a>
-      <a href="https://www.npmjs.com/package/daftari">npm</a>
-      <a href="https://github.com/mavaali/daftari/blob/main/docs/getting-started.md">Getting started</a>
-      <a href="https://github.com/mavaali/daftari/blob/main/docs/manifesto.md">Manifesto</a>
+    <div class="menu">
+      <a href="index.html#quickstart">Quickstart</a>
+      <a href="berlin.html">Berlin Bureau</a>
+      <a href="docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="wrap">
+  <section class="hero" aria-labelledby="intro">
+    <div>
+      <p class="kicker">Open-source MCP server</p>
+      <h1 id="intro">Rent the brain.<br><em>Own the memory.</em></h1>
+      <p class="lead">Daftari gives AI agents a shared memory in Markdown and Git. Each claim carries its sources and confidence. When people disagree, Daftari keeps both sides of the dispute open.</p>
+      <div class="actions">
+        <a class="button" href="#quickstart">Get started <span aria-hidden="true">→</span></a>
+        <a class="play" href="media/helios.mp4" data-film="helios">Watch quickstart <time datetime="PT46S">0:46</time></a>
+      </div>
+    </div>
+    <a class="illustration" href="berlin.html" aria-label="Open the Berlin Bureau case">
+      <img src="assets/ledger.webp" alt="A Berlin street rises from an open ledger. A red thread joins two pins on the pages." width="1536" height="1024" fetchpriority="high">
+    </a>
+  </section>
+
+  <section class="cinema" aria-labelledby="berlin">
+    <p class="kicker">Interactive case <span>/</span> Berlin Bureau, 1971</p>
+    <h2 id="berlin">Can AMBER cross tonight?</h2>
+    <p>Two informants disagree about a defector. Read four files, brief the station chief, then check what an agent can prove.</p>
+    <div class="actions">
+      <a class="button" href="berlin.html">Open the case <span aria-hidden="true">→</span></a>
+      <a class="play" href="media/berlin.mp4" data-film="berlin">Watch the film <time datetime="PT46S">0:46</time></a>
     </div>
   </section>
 
-  <section>
-    <h2>Rent the brain, own the memory</h2>
-    <p>LLMs are stateless; they forget. So memory is being bolted on everywhere —
-    but <em>inside the model</em>: ChatGPT memory, Claude projects, Copilot, Gemini.
-    Memory is becoming a feature of the provider, and whoever holds your memory
-    holds you.</p>
-    <p>Daftari takes the other path. The model is the rented part — swappable,
-    obsolete in six months. Your memory is the durable asset, so it should belong
-    to you and travel with you: plain markdown on your disk, under git, readable
-    in any editor, queryable by any agent. <strong>Compilation over retrieval</strong> —
-    the agent compiles an answer once and writes it back, so every later read
-    starts from the compiled result instead of re-stitching chunks from zero.</p>
+  <section class="page-section" aria-labelledby="inside">
+    <p class="kicker">How Daftari works</p>
+    <h2 id="inside">What travels with an answer?</h2>
+    <div class="trio">
+      <div>
+        <span class="num">01</span>
+        <h3>The evidence</h3>
+        <p>Open the Markdown file behind a search result. Check its sources, confidence and review date. Was the claim stated directly or inferred?</p>
+        <a class="text-link" href="docs/file-format.html">Read a document</a>
+      </div>
+      <div>
+        <span class="num">02</span>
+        <h3>The disagreement</h3>
+        <p>When two reports conflict, log a <em>tension</em>. An agent with access to both can see the opposing claim when it reads either report.</p>
+        <a class="text-link" href="docs/curation-workflow.html#3-resolve-tensions">Review a tension</a>
+      </div>
+      <div>
+        <span class="num">03</span>
+        <h3>The history</h3>
+        <p>When a policy changes, link the old policy to its successor. Git keeps the earlier text. The next agent can follow the change.</p>
+        <a class="text-link" href="docs/operator-workflows.html#reconstruct-past-belief-with-asof">Revisit a decision</a>
+      </div>
+    </div>
   </section>
 
-  <section>
-    <h2>Not a second brain</h2>
-    <p>Second brains are memory for a <em>human</em> to think with — you catch the
-    stale fact, you notice the contradiction. Daftari is memory for an <em>agent</em>
-    to reason with: the persistence layer for a consumer that acts on what it is
-    handed and cannot sanity-check it first. Same substrate (markdown, links);
-    reversed purpose — and a higher bar, because the reliability has to live in
-    the memory, not the reader.</p>
+  <section class="page-section split setup" id="quickstart" aria-labelledby="start-title">
+    <div>
+      <p class="kicker">Quickstart <span>/</span> 5 minutes</p>
+      <h2 id="start-title">Your first vault</h2>
+      <p>Start with three fictional notes. You’ll need Node.js 20.9 or newer, npm and Git.</p>
+      <p>Already have a folder of notes?<br><a href="docs/adoption.html">Adopt an existing vault</a></p>
+      <a class="play" href="media/helios.mp4" data-film="helios">Watch quickstart <time datetime="PT46S">0:46</time></a>
+    </div>
+    <div class="steps">
+      <div>
+        <h3><span class="num">01</span> Create a practice vault</h3>
+        <p>Run this in a terminal. Use a new or empty folder.</p>
+        <pre><code>npx daftari --init ./my-vault</code></pre>
+        <p>Copy the full path printed after <strong>Scaffolded a new Daftari vault at</strong>.</p>
+      </div>
+      <div>
+        <h3><span class="num">02</span> Connect your client</h3>
+        <form id="configure" hidden>
+          <label for="path">Absolute vault path</label>
+          <input id="path" type="text" placeholder="/absolute/path/to/my-vault" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="hint">
+          <small id="hint" role="status">The path stays in this page. Use the practice vault only.</small>
+          <fieldset>
+            <legend class="sr">MCP client</legend>
+            <label><input type="radio" name="client" value="claude" checked> Claude Desktop</label>
+            <label><input type="radio" name="client" value="codex"> Codex</label>
+          </fieldset>
+          <p id="target"></p>
+          <pre><code id="config"></code></pre>
+        </form>
+        <noscript><p><a href="docs/getting-started.html#2-connect-one-client">Copy the Claude Desktop or Codex configuration</a> and replace the sample path.</p></noscript>
+        <p>Restart the client. It launches Daftari for you. This example uses <code>admin</code> for practice. <a href="docs/deployment.html#configure-roles">Set permissions for a team</a>.</p>
+      </div>
+      <div>
+        <h3><span class="num">03</span> Ask your first question</h3>
+        <blockquote data-copy>Search my Daftari vault for Helios and read the pricing note. How are we billed? Can we predict next month’s spend? Cite the file and flag any open questions.</blockquote>
+        <details>
+          <summary>Check the answer</summary>
+          <p>Helios bills in <strong>compute credits</strong>. The rate varies by workload tier. The monthly forecast is an open question in <a href="docs/getting-started.html#inspect-the-pricing-note"><code>pricing/helios-consumption-pricing.md</code></a>.</p>
+        </details>
+        <a class="text-link" href="docs/getting-started.html#4-save-a-draft">Write your first draft</a>
+      </div>
+    </div>
   </section>
 
-  <section>
-    <h2>It remembers — it doesn't resolve for you</h2>
-    <p>Because the agent can't infer them, the vault carries three things and
-    collapses none:</p>
-    <ul class="triple">
-      <li><strong>what's current</strong> — supersession follows a real edge to the latest source</li>
-      <li><strong>what's grounded</strong> — provenance on every entry; the vault never mints a value</li>
-      <li><strong>what's contested</strong> — contradictions surface as <em>tensions</em>, held open, not flattened into a false answer</li>
-    </ul>
-    <p>The daftar noted corrections rather than erasing them. Daftari keeps that as a law:</p>
-    <div class="law">A tension may never masquerade as a supersession.</div>
-    <p>It resolves only by discovery — a real edge — never by invention. The agent
-    compiles; the vault preserves; <em>you</em> keep the judgment.</p>
-  </section>
-
-  <section>
-    <h2>The four layers</h2>
-    <p>A directory of markdown files with YAML frontmatter, exposed to agents as
-    27 MCP tools over stdio. All four layers implement one idea — <em>resolve only
-    by discovery, never by invention.</em></p>
-    <table class="layers">
-      <tr><th>Layer</th><th>What it does</th><th>Why it matters</th></tr>
-      <tr><td>Storage</td><td>Markdown + frontmatter on disk, git history, rebuildable SQLite index for hybrid BM25 + vector search.</td><td>Plain text is the source of truth. Delete every .db file and rebuild.</td></tr>
-      <tr><td>Access control</td><td>Config-driven RBAC: roles and per-collection permissions in one YAML file.</td><td>Multiple agents, scoped access, no user-management system.</td></tr>
-      <tr><td>Write arbitration</td><td>File-level locks, auto-commit to git, structured provenance log.</td><td>Concurrent agents write safely. Every mutation is attributable.</td></tr>
-      <tr><td>Curation</td><td>Draft-to-canonical lifecycle, TTL staleness, tension logging, advisory linter.</td><td>Knowledge that stops being true gets surfaced, not silently trusted.</td></tr>
-    </table>
-    <p>The curation engine is advisory: it reports problems and records
-    contradictions. It never auto-fixes. Every change is a deliberate,
-    attributable act.</p>
+  <section class="page-section split" id="guides" aria-labelledby="guide-title">
+    <div>
+      <p class="kicker">Documentation</p>
+      <h2 id="guide-title">Where to next?</h2>
+      <a class="text-link" href="docs/index.html">Browse all guides</a>
+    </div>
+    <div class="chapters">
+      <a href="docs/worked-example.html">Build a forecast across three writes</a>
+      <a href="docs/team-decision.html">Can I promise a 30-day return?</a>
+      <a href="docs/obsidian.html">Check a team decision in Obsidian Desktop</a>
+      <a href="docs/adoption.html">Bring your own notes</a>
+      <a href="docs/integrations.html">Connect Google Docs, Notion or Microsoft 365</a>
+      <a href="docs/deployment.html">Share a vault with a team</a>
+      <a href="docs/architecture.html">Understand the architecture</a>
+    </div>
   </section>
 </main>
-
-<footer>
-  <span>MIT licensed</span>
-  <a href="https://github.com/mavaali/daftari">github.com/mavaali/daftari</a>
-  <a href="https://www.npmjs.com/package/daftari">npmjs.com/package/daftari</a>
-  <a href="https://github.com/mavaali/daftari/blob/main/PRIVACY.md">Privacy</a>
+<footer class="wrap bottom">
+  <div>
+    <img src="assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="docs/manifesto.html">Manifesto</a>
+    <a href="docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
 </footer>
-
-<script>
-function copySnippet(btn) {
-  const lines = btn.parentElement.querySelector('code').innerText
-    .split('\n').filter(l => l && !l.startsWith('#')).join('\n');
-  navigator.clipboard.writeText(lines).then(() => {
-    btn.textContent = 'copied';
-    setTimeout(() => { btn.textContent = 'copy'; }, 1500);
-  });
-}
-</script>
 </body>
 </html>

@@ -10,7 +10,7 @@ backups around it.
 |---|---|---|
 | One local MCP client | stdio | `daftari --vault ./my-vault --user me --role admin` |
 | Several clients sharing one vault | Streamable HTTP | `daftari serve --vault ./my-vault` |
-| Continuously distill Google Docs or Notion | Streamable HTTP + integrations | Follow the [integration guide](integrations.md) |
+| Continuously distill Google Docs, Notion or Microsoft 365 | Streamable HTTP + integrations | Follow the [integration guide](integrations.md) |
 | Read across several vaults while writing to one | federation mounts | Configure `federation.mounts` |
 | Write to several independent vaults through one MCP connection | router package | Follow the [multi-vault how-to](multi-vault-howto.md) |
 
@@ -66,6 +66,10 @@ configured `repo_root`; it does not grant arbitrary file reads.
 verification management for vault-wide source integrations. Leave it off agent
 and reader roles.
 
+`vault_promote` requires both `promote: true` and write access to the
+document's collection. For example, a curator who can write only to
+`_drafts` cannot promote a draft filed in `pricing`.
+
 `promote` is the only grant that can make a document `canonical`. A role
 without it is refused when any write would set `canonical` on a new or
 non-canonical document — `vault_write`, `vault_merge` (including a status
@@ -81,7 +85,12 @@ and can stage a canonical retirement with `vault_stage_action` for a promoter to
 ratify. In the example above, `analyst` cannot retire canonical documents;
 `curator` and `admin` can.
 
-No `--role`, or a role name absent from config, becomes the deny-all guest.
+On stdio, an explicit `--role` takes precedence. Omitting it uses
+`default_role`, set to `admin` by `--init` for local use. The example above
+omits that default. Without either setting, or with an unknown role name,
+the process runs as a guest with no permissions. HTTP serving ignores
+`default_role` and uses `server.auth` instead.
+
 Create a separate role for unattended curation: grant the reads and writes it
 needs, but leave `ratify` off so the agent proposes and a human disposes.
 
@@ -396,6 +405,12 @@ the rebuildable SQLite index and lock files. It also excludes `.git/config` and
 `.git/hooks`, because a backup channel must not deliver executable Git
 configuration. Re-add remotes and local hooks after restore.
 
+On POSIX, `notes\a.md` is one filename. `notes/a.md` is a file inside a
+directory. Sync and restore preserve both. If sync flags an ambiguous or
+excluded spelling, rename the file before retrying. Windows cannot restore
+a literal backslash in a filename. To move such a backup to Windows,
+restore it on POSIX, rename the affected files and sync a fresh backup.
+
 Cloud SDKs are optional peer dependencies. Install the backend in use:
 
 ```bash
@@ -447,7 +462,7 @@ OAuth clients, encrypted local connector state, webhook-first change delivery
 when public HTTPS is configured, and polling as a retry/fallback path. Changed
 sources enter the staged distillation pipeline and are never auto-ratified.
 
-See [Google Docs and Notion integrations](integrations.md) for configuration,
+See [source integrations](integrations.md) for configuration,
 callback registration, connection, Notion verification, retention, and failure
 behavior.
 
@@ -477,6 +492,6 @@ the list empty.
 - [Getting started](getting-started.md) — local stdio setup.
 - [Multi-vault how-to](multi-vault-howto.md) — several writable vaults.
 - [Adopting existing notes](adoption.md) — local and cloud-synced wikis.
-- [Google Docs and Notion integrations](integrations.md) — OAuth, continuous
+- [Source integrations](integrations.md) — OAuth, continuous
   distillation, webhooks, and local retention.
 - [Privacy](../PRIVACY.md) — data and network boundaries.

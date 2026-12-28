@@ -1,7 +1,13 @@
 ---
 title: "GLASS CURTAIN — Crossing Network Dossier"
+domain: accumulation
+collection: dossiers
+status: canonical
+confidence: high
 created: 1968-09-01
 updated: 1971-03-30
+updated_by: human:analyst
+provenance: synthesized
 curation: evergreen
 corroborated_by: "Deputy Station Chief, Berlin 1971-03-30"
 corroborated_on: 1971-03-30

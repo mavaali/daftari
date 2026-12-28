@@ -1,52 +1,120 @@
-# Berlin Bureau — the adoption game
+# Play Berlin Bureau
 
-A Kusto-Detective-style adoption game for daftari (issue #327). A cold player cracks a Cold War
-mole-hunt case inside Claude, with an **agent Game-Master**, and the *only* way to crack it is to
-use daftari's differentiators: **source-grading** (Admiralty code), **corroboration / the
-verification gate**, and **holding contradictions open as tensions**. Curation is the puzzle; the
-answer is the reward. It is built on the same fictitious world as the [`berlin-bureau`](../berlin-bureau)
-demo vault.
+A courier is waiting for your decision. Two witnesses give different
+locations. Which account can you back up with independent evidence?
 
-**It is validated:** a rushed player is misdirected onto a framed innocent (BURNED); a rigorous one
-reaches the real mole (STATION CHIEF). The discipline is load-bearing — demonstrated, not asserted.
+[Try the four-file briefing in your browser](https://daftari.dev/berlin.html)
+if you have a minute. The two longer games here use separate vaults, real
+Daftari tools and a game master who scores your reasoning.
 
-## What's here
+| Choose a case | Your assignment | What to hand in |
+| --- | --- | --- |
+| 00 · The Dead Drop | Pick tonight’s drop site from three possibilities. | A site, two independent observations and an explanation for the conflicting report. |
+| 01 · Hollow King | Find the penetration at Berlin Station. | Who, how and what was compromised. Cite the reports behind each conclusion. |
 
-| Path | What it is |
-|---|---|
-| `gm-skill.md` | The case-agnostic **Game-Master**: briefs the player, lets them investigate a case vault with real daftari tools, grades their tradecraft against a hidden solution key, delivers the verdict + an adoption-pitch debrief. |
-| `framework.md` | The case-generation framework: four invariants, clue taxonomy, GM contract, difficulty knobs, authoring workflow. |
-| `case_lint.py` | The verifier — proves a case is **solvable-and-fair** (invariants A–D). Supports `mode: tutorial`. Run with `uv run --with pyyaml python case_lint.py <case.yaml>`. |
-| `cases/case-01-*` | **Case 1 — HOLLOW KING** (mole hunt, with a disinformation trap): prose design, machine encoding, and the GM-only solution key. |
-| `cases/case-00-*` | **Case 0 — The Dead Drop** (tutorial on-ramp, no trap): encoding + GM-only key. |
-| `cases/case-01-vault/`, `cases/case-00-vault/` | The **playable case vaults** (daftari vaults) + a `seed.mjs` each. |
+## Bring a case to your client
 
-> **The solution keys (`*-solution.key.yaml`) are GM-only.** They are never placed inside a player
-> vault. The GM reads them to score.
-
-## Playing a case
-
-Each case vault ships a `seed.mjs` that builds a live, indexed daftari vault and logs the case's
-sacred tension. It writes a `.daftari/config.yaml` granting a `player` role read access — **required**,
-because daftari resolves an unknown `--role` to a no-permission guest, which would serve an empty
-vault.
+From the root of a [Daftari checkout](https://github.com/mavaali/daftari), use
+Node.js 20.9 or newer and npm. Install and build once.
 
 ```bash
-npm run build                                     # so dist/ exists
-node examples/berlin-bureau-game/cases/case-01-vault/seed.mjs /tmp/hollow-king
-# point a daftari MCP at the seeded vault, then run the GM (gm-skill.md) against it:
-node dist/cli.js --vault /tmp/hollow-king --user player --role player
+npm ci
+npm run build
 ```
 
-The GM (an agent running `gm-skill.md`, handed the case vault + its solution key) briefs the player
-and runs the investigation over the real `vault_search` / `vault_read` / `vault_tension_*` tools.
+Choose **one** command. For a first investigation, play The Dead Drop.
 
-## Authoring a new case
+```bash
+node examples/berlin-bureau-game/cases/case-00-vault/seed.mjs
+```
 
-1. Write `ground_truth` + `frame` + clues in a `*.case.yaml`.
-2. `case_lint.py` must **PASS** (solvable-and-fair).
-3. Write the field-report prose with **implicit** tells — the reports must NOT footnote their own
-   (non-)independence or "grade ≠ truth"; the player derives the tradecraft. (`case_lint` PASS is
-   necessary but not sufficient — it cannot see prose that gives the answer away.)
-4. **Playtest**: a rushed player must be misdirected onto the frame; a rigorous one must solve it.
-5. Write the GM rubric into the solution key.
+For the longer investigation, play Hollow King.
+
+```bash
+node examples/berlin-bureau-game/cases/case-01-vault/seed.mjs
+```
+
+The seed prints a temporary vault path, the document count, one unresolved
+tension and an MCP configuration. Expect **3 documents** for The Dead Drop
+and **26** for Hollow King. Save the printed path. For a persistent copy,
+pass a new or empty directory as the last argument. Never use your personal
+vault for a game.
+
+- **Claude Desktop** — merge the printed `berlin-game` entry into
+  `mcpServers` in your [client configuration](../../docs/getting-started.md#claude-desktop).
+- **Codex** — add the following table to `~/.codex/config.toml`. Use the
+  absolute command and paths from your seed output.
+
+```toml
+[mcp_servers.berlin-game]
+command = "/absolute/path/to/node"
+args = ["/absolute/path/to/daftari/dist/cli.js", "--vault", "/absolute/path/to/seeded-case", "--user", "player", "--role", "player"]
+```
+
+Restart the client. Let it launch the server. The `player` role reads the
+case and writes notes in `_notes`. The seeded case uses the same name
+for both games, so replace the server entry when switching cases.
+
+## Start the investigation
+
+Give the game master access to [the GM instructions](gm-skill.md) and the
+matching key in the checkout. The player only needs the seeded folder.
+For a solo session, a local agent with access to the checkout and the
+`berlin-game` server can host the game. Start a fresh conversation and
+send the prompt for your case.
+
+**The Dead Drop**
+
+> Run Case 00 from examples/berlin-bureau-game. Use gm-skill.md for the
+> rules of play. Brief me on the drop site decision. Skip the Hollow King
+> briefing. Let me investigate the three reports using the berlin-game
+> tools. Use cases/case-00-solution.key.yaml privately to score my final
+> decision. Don't give hints from the key.
+
+**Hollow King**
+
+> Run Case 01 from examples/berlin-bureau-game using gm-skill.md. Brief
+> me as the duty analyst. Let me investigate using the berlin-game tools.
+> Use cases/case-01-solution.key.yaml privately for scoring. Keep your
+> conclusions to yourself until I submit my answer.
+
+Start by checking the live disagreement. Ask your agent to run the call
+below and read both paths. If you see an unrelated issue, check that your
+client opened the right vault with `--role player`.
+
+```jsonc
+// vault_tension_triage
+{}
+```
+
+Try asking, “Which reports mention this source? Show me each observation,
+its date and its grade. I'll decide what they mean.” Use `vault_search`
+to find candidates and `vault_read` to check the complete reports. Keep
+track of who saw something first and who merely repeated it.
+
+When you commit, name the decision, cite the evidence and say what
+remains uncertain. Ask the GM which action changed your score. To replay,
+seed a fresh directory, update the client path and restart the client.
+
+## Host or write a case
+
+The [web app](app/README.md) also runs Hollow King using a copy of the
+evidence in the GM prompt. The local game above uses a live MCP server.
+
+The author pack includes worked answers. Keep it outside the player vault.
+The local seed copies selected case collections, fills in required filing
+metadata and records the initial tension. `confidence` defaults to `medium`
+when absent. Check `raw.source_reliability` for each original grade.
+The opening disagreement already exists. `vault_tension_log` would add a
+new entry.
+
+1. Follow the [case framework](framework.md) to write the ground truth,
+   clues and scoring rubric. Keep the solution key in the parent directory.
+2. From `examples/berlin-bureau-game/`, run
+   `uv run --with pyyaml python case_lint.py cases/case-00-dead-drop.case.yaml`
+   or substitute your case file.
+3. Read the player copy. Remove commentary that explains the answer or
+   announces which reports share a source. The linter checks structure.
+   It cannot catch prose that gives the puzzle away.
+4. Playtest twice. Compare a snap judgment with a decision backed by
+   independent evidence. Check that the scoring key rewards the difference.

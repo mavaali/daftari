@@ -1,11 +1,17 @@
 ---
 title: "Assessment: GLASS CURTAIN network integrity"
+domain: accumulation
+collection: assessments
+status: canonical
+confidence: high
+created: 1971-04-17
+updated: 1971-04-17
+updated_by: human:analyst
+provenance: synthesized
 sources:
   - "field-reports/fr-009-nightingale-curtain-watch.md"
   - "field-reports/fr-022-cartographer-amber-signal-route.md"
 source_reliability: "A2"
-created: 1971-04-17
-updated: 1971-04-17
 curation: evergreen
 corroborated_by: "Deputy Station Chief, Berlin"
 corroborated_on: 1971-04-17

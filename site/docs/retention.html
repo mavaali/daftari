@@ -1,0 +1,136 @@
+<!doctype html>
+<!-- Generated from docs/PRIVACY.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy &amp; retention — the distill boundary · Daftari</title>
+  <meta name="description" content="This document states, honestly, what Daftari&#x27;s distill (compile-on-ingest) path does and does not retain. It covers the retention boundary only; it is not a legal privacy policy and ma">
+  <link rel="canonical" href="https://daftari.dev/docs/retention.html">
+  <meta property="og:title" content="Privacy &amp; retention — the distill boundary · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html">Obsidian Desktop</a><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html" aria-current="page">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Reference
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/PRIVACY.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="privacy-retention-the-distill-boundary">Privacy &#x26; retention — the distill boundary</h1>
+<p>This document states, honestly, what Daftari's <code>distill</code> (compile-on-ingest)
+path does and does not retain. It covers the retention boundary only; it is not
+a legal privacy policy and makes no claims about any third-party service.</p>
+<h2 id="distill-and-discard-what-daftari-keeps">Distill-and-discard: what Daftari keeps</h2>
+<p><code>daftari distill</code> reads a raw source (a chat transcript), sends it to a
+synthesis LLM to extract discrete claims, and stages those claims as <strong>draft
+proposals</strong> (<code>status: draft</code>, <code>confidence: low</code>, <code>provenance: synthesized</code>).
+The raw source is held in memory for the duration of the run and then
+discarded. <strong>Daftari never persists raw source material under the vault.</strong></p>
+<p>Two invariants keep that honest:</p>
+<ul>
+<li><strong>No raw landing (R8).</strong> The distill output fence refuses any proposal whose
+target is under a top-level <code>raw/</code> path or carries <code>tier: source</code> — the
+raw/source tier is reserved for <code>daftari import</code> of content you already own
+in git, never for distilled output. Distill emits compiled belief, not source.</li>
+<li><strong>Verbatim-quote budget (R9).</strong> Extraction paraphrases by default. Any exact
+quote is capped (<code>distill.max_verbatim_chars</code>) and must be attributed to a
+<code>sources[]</code> pointer; the advisory <code>verbatim_quote_overrun</code> lint flags a
+compiled note that carries more verbatim text than the budget allows. This
+bounds how much raw wording can survive into a compiled note.</li>
+</ul>
+<p>Nothing distilled becomes trusted automatically: <strong>distill proposes, ratify
+disposes.</strong> A human (or a reviewer with the <code>ratify</code> capability) approves each
+proposal through <code>vault_ratify</code> before it lands. Ingestion never mints trust.</p>
+<h2 id="the-boundary-is-daftaris-not-the-providers">The boundary is Daftari's, not the provider's</h2>
+<p>Distill-and-discard bounds <strong>Daftari's</strong> retention — not the synthesis
+provider's. To extract claims, the raw source <strong>transits an external LLM
+provider</strong> (Anthropic, or an OpenRouter-routed model, depending on the
+configured transport). That provider's own retention and zero-data-retention
+(ZDR) terms govern the raw on that leg. Daftari cannot enforce or verify them
+and does not claim to.</p>
+<p>What Daftari records instead is a per-run <strong>receipt</strong> naming the <code>provider</code> and
+a caller-asserted <code>zdr</code> flag. That flag is <strong>asserted, never inferred</strong>: Daftari
+will not guess a provider's ZDR status, because a false "zero retention" claim
+is worse than no claim. If you need ZDR, configure a provider/endpoint that
+contractually offers it and assert it explicitly — the receipt records your
+assertion, not a guarantee.</p>
+<h2 id="the-provenance-pointer-is-a-breadcrumb-not-a-source">The provenance pointer is a breadcrumb, not a source</h2>
+<p>Every compiled claim carries a pointer of the form:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">sources:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">"distill:&#x3C;source-id>#&#x3C;claim-key>"</span>
+</code></pre>
+<p>This is an <strong>audit breadcrumb</strong> — it records <em>which source and which claim</em>
+produced a note, for lineage and review. It is <strong>not a re-derivation source</strong>:
+the raw is gone, so the pointer may <strong>dangle</strong>, and that is acceptable by
+design. Daftari never silently re-fetches raw material. Re-derivation always
+means <em>you</em> re-presenting the source to a fresh distill run — an explicit,
+observable act, never an implicit one.</p>
+<p>The pointer is keyed on the <strong>stable source-id</strong>, not the run-id, so
+re-distilling the same source in a later run points at the same lineage.</p>
+<h2 id="what-this-does-not-cover">What this does not cover</h2>
+<ul>
+<li><strong>Accidental sensitive commits.</strong> Distill-and-discard prevents raw from
+<em>landing</em>; it does not retroactively remove content that some other path
+committed to the vault's git history. Scrubbing an accidental sensitive commit
+from history is a separate, deliberate operation — a path/source-keyed history
+scrub (<code>vault_erase</code>) plus, for a shared git-pushed vault, a coordinated
+multi-clone rewrite. If a committed value was a secret, rotate it first: a
+history rewrite cannot un-disclose what was already pushed.</li>
+<li><strong>Third-party PII / subject-keyed erasure.</strong> The full subject-keyed erasure
+subsystem is deferred until a vault actually begins holding third-party
+personal data. An internal-knowledge vault holds no erasable third-party PII,
+so that cascade is designed but not built — it would be a subsystem that never
+fires. See the design record before enabling it.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/reviewer-guide.html">Next · Contributor guide</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#distill-and-discard-what-daftari-keeps">Distill-and-discard: what Daftari keeps</a><a href="#the-boundary-is-daftaris-not-the-providers">The boundary is Daftari&#x27;s, not the provider&#x27;s</a><a href="#the-provenance-pointer-is-a-breadcrumb-not-a-source">The provenance pointer is a breadcrumb, not a source</a><a href="#what-this-does-not-cover">What this does not cover</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

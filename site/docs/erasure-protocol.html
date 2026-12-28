@@ -1,0 +1,173 @@
+<!doctype html>
+<!-- Generated from docs/erasure-protocol.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coordinated erasure protocol (shared, git-pushed vaults) · Daftari</title>
+  <meta name="description" content="vault_erase rewrites the LOCAL git history of a vault (see src/tools/erase.ts and PRIVACY.md). For a vault that is only ever a single local clone, that is the whole story. But once a v">
+  <link rel="canonical" href="https://daftari.dev/docs/erasure-protocol.html">
+  <meta property="og:title" content="Coordinated erasure protocol (shared, git-pushed vaults) · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/team-decision.html">Atlas returns</a><a href="../docs/obsidian.html">Obsidian Desktop</a><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html" aria-current="page">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Run a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/erasure-protocol.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="coordinated-erasure-protocol-shared-git-pushed-vaults">Coordinated erasure protocol (shared, git-pushed vaults)</h1>
+<p><code>vault_erase</code> rewrites the LOCAL git history of a vault (see <code>src/tools/erase.ts</code>
+and PRIVACY.md). For a vault that is only ever a single local clone, that is the
+whole story. But once a vault has been <strong>pushed to a remote</strong> and <strong>cloned by
+more than one person or machine</strong>, a local rewrite is not enough: every other
+clone still holds the old objects, and the remote keeps them until its host runs
+a garbage-collect. This is the human protocol for that case (R14). It is a
+coordinated operation, not a single command.</p>
+<h2 id="pre-scrub-dependents-plan">Pre-scrub dependents plan</h2>
+<p>Erasure has a two-phase internal contract. <code>vaultErasePlan</code> resolves the target
+to its current path set, then computes the transitive source and link dependents
+before any history mutation. The plan reports:</p>
+<ul>
+<li>caller-visible target paths and downstream paths;</li>
+<li>visible source/link blast counts;</li>
+<li><code>hidden_targets</code> and <code>hidden_downstream</code> as <code>none</code> / <code>some</code> / <code>many</code>, never an
+exact hidden count;</li>
+<li>the vault's full git <code>HEAD</code>; and</li>
+<li>a deterministic <code>plan_hash</code> bound to the target, resolved paths, full
+dependency graph, caller identity and read scope, and <code>HEAD</code>.</li>
+</ul>
+<p>If the downstream blast is nonzero, <code>vault_erase</code> requires both the existing
+exact <code>confirm</code> echo and that exact <code>plan_hash</code>. An arbitrary, missing, or stale
+plan is rejected; fetch a fresh plan and retry after reviewing the new scope.
+Execution recomputes the plan at the last reversible point before
+<code>git filter-repo</code>, so a source/link edit, source-ref target change, permission
+change, or new commit invalidates the acknowledgment instead of widening it.</p>
+<p>A zero-blast target keeps the existing confirmation-only internal behavior.
+Supplying a hash opts into exact validation even for a zero-blast target.</p>
+<p>This is an exposure gate, not a new exposure: <code>vault_erase</code> and
+<code>vaultErasePlan</code> are not registered with MCP or CLI today. Any future exposure
+must expose the plan and execution phases together; it must not wire the
+history rewrite alone.</p>
+<h2 id="why-a-rewrite-alone-is-not-enough">Why a rewrite alone is not enough</h2>
+<p>A history rewrite makes the erased content unreachable in <em>your</em> clone. It does
+<strong>not</strong>:</p>
+<ul>
+<li>reach any other clone (each holds its own copy of the old objects);</li>
+<li>force the remote host to drop the old objects — GitHub, Azure DevOps and
+similar keep unreachable objects until an operator-triggered GC/purge;</li>
+<li>un-disclose anything already fetched, cloned, cached, or logged elsewhere.</li>
+</ul>
+<p><code>vault_erase</code> is honest about this: its result carries an <code>incomplete[]</code> list,
+and a configured remote always contributes an entry saying the remote-side GC is
+not self-serve. Read that list — it names exactly what still has to happen.</p>
+<h2 id="the-protocol">The protocol</h2>
+<p>Run these in order. Steps 1–3 are yours; steps 4–6 need coordination.</p>
+<ol>
+<li>
+<p><strong>Rotate first if the content was a secret.</strong> A history rewrite cannot
+un-disclose what was already pushed or cloned. If the erased value was a
+credential, key, or token, treat it as compromised and rotate it <strong>before</strong>
+or in parallel with the rewrite. (<code>vault_erase</code> returns rotate-first guidance
+for a secret-shaped target — heed it.)</p>
+</li>
+<li>
+<p><strong>Review the pre-scrub plan.</strong> Request <code>vaultErasePlan</code> for exactly one
+<code>path</code> or <code>source_ref</code>. Read every visible downstream entry and treat a
+<code>hidden_*: some|many</code> bucket as additional blast you cannot inspect from
+this role. If the blast is nonzero, carry the returned <code>plan_hash</code> into the
+execution request. A stale-plan rejection means the scope changed: fetch a
+new plan, review it, and retry; do not recycle the old hash.</p>
+</li>
+<li>
+<p><strong>Erase locally, then force-push.</strong> Run <code>vault_erase</code> on the clone that is
+your source of truth. It rewrites history, expires the reflog, and GCs the
+local object store, then force-pushes the rewritten refs to the configured
+remote. Confirm the rewrite landed (the erased marker is absent from
+<code>git log -p --all</code>).</p>
+</li>
+<li>
+<p><strong>Freeze and notify every other clone.</strong> Tell every collaborator and every
+machine holding a clone to STOP pushing and to expect a forced update. A push
+from a stale clone re-introduces the erased objects — that is the one action
+that silently undoes the whole operation.</p>
+</li>
+<li>
+<p><strong>Re-clone or hard-reset every other clone.</strong> Each other clone must discard
+its local history and take the rewritten one. The safe default is a fresh
+<code>git clone</code>. A <code>git fetch</code> + <code>git reset --hard origin/&#x3C;branch></code> works only if
+the clone then also expires its reflog and GCs (<code>git reflog expire --expire=now --all &#x26;&#x26; git gc --prune=now</code>); a fresh clone avoids that
+footgun. Any clone that is not re-clone/reset still holds the content.</p>
+</li>
+<li>
+<p><strong>Request a remote GC / purge from the host.</strong> Force-pushing rewritten refs
+does not remove the old objects from the remote. Ask the host to garbage
+collect or purge them (GitHub: contact Support to expunge unreachable objects
+/ cached views; Azure DevOps: run the repository's cleanup, and be aware of
+pull-request and build caches that may still reference the old commit). Until
+the host confirms, assume the content is still retrievable from the remote.</p>
+</li>
+</ol>
+<h2 id="when-it-is-done">When it is done</h2>
+<p>The erasure is complete only when <strong>all</strong> of the following hold:</p>
+<ul>
+<li>the local rewrite landed and its reflog/objects are gone;</li>
+<li>every other clone has been re-cloned or hard-reset + GC'd (no stale clone can
+push the objects back);</li>
+<li>the remote host has confirmed a GC/purge of the unreachable objects;</li>
+<li>any exposed secret has been rotated and the old value treated as compromised.</li>
+</ul>
+<p>Anything short of all four leaves the content retrievable somewhere. <code>vault_erase</code>
+can guarantee only the first; the rest is this protocol, and it is a human one.</p>
+    <div class="read-next"><a class="text-link" href="../docs/file-format.html">Next · File format</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#pre-scrub-dependents-plan">Pre-scrub dependents plan</a><a href="#why-a-rewrite-alone-is-not-enough">Why a rewrite alone is not enough</a><a href="#the-protocol">The protocol</a><a href="#when-it-is-done">When it is done</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

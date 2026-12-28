@@ -1,79 +1,71 @@
 #!/usr/bin/env node
-// Berlin Bureau demo seed — loads the showcase AMBER tension into a daftari vault.
-//
-// Pinned invocation surface (discovered 2026-07-31): daftari's CLI (dist/cli.js)
-// exposes no `write`/`tension-log` subcommands — those are MCP/programmatic only.
-// So this seed drives daftari via dist imports, the same pattern
-// integrations/recall-bench uses. `addTension` writes .daftari/tensions.md and
-// (unlike the vault_tension_log MCP tool) applies no read-access gate, so a seed
-// can call it directly.
-//
-// Order is load-bearing (write -> index -> log): the field-report markdown is
-// already present in this example vault (committed content); the seed copies it
-// into the target, reindexes so the paths resolve, THEN logs the tension.
-//
-// Usage:
-//   node seed.mjs                 # seeds a throwaway temp copy of this vault
-//   node seed.mjs /path/to/vault  # seeds an existing vault (must contain the two field reports)
-//
-// Requires daftari to be built first (npm run build) so dist/ exists.
-
-import { cpSync, mkdtempSync, readFileSync } from "node:fs";
+// Run after npm run build. No argument creates a disposable MCP demo with a reader role.
+// A supplied directory must already contain the reports. Never replace its config.
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { addTension, listTensions } from "../../dist/curation/tension.js";
+import { disagreement, exhibits } from "./demo.mjs";
+import { reindexVault } from "../../dist/search/reindex.js";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = resolve(HERE, "..", "..");
+const here = dirname(fileURLToPath(import.meta.url));
+const { sourceA, sourceB } = disagreement;
+const fresh = !process.argv[2];
+const vault = fresh ? mkdtempSync(join(tmpdir(), "berlin-bureau-")) : resolve(process.argv[2]);
 
-const { reindexVault } = await import(`${REPO}/dist/search/reindex.js`);
-const { addTension } = await import(`${REPO}/dist/curation/tension.js`);
-
-const A = "field-reports/fr-014-nightingale-amber-genuine.md";
-const B = "field-reports/fr-021-magpie-amber-dangle.md";
-
-// Resolve the target vault: an explicit path, or a throwaway temp copy of this
-// example vault (so a demo run never mutates the committed content).
-let target;
-if (process.argv[2]) {
-  target = resolve(process.argv[2]);
-} else {
-  target = mkdtempSync(join(tmpdir(), "berlin-bureau-"));
-  cpSync(HERE, target, { recursive: true });
+if (fresh) {
+  // Keep instructions, scripts and any local index or logs out of search results.
+  mkdirSync(join(vault, ".daftari"));
+  copyFileSync(join(here, ".daftari/config.yaml"), join(vault, ".daftari/config.yaml"));
+  for (const slug of exhibits) {
+    const file = slug + ".md";
+    mkdirSync(join(vault, dirname(file)), { recursive: true });
+    copyFileSync(join(here, file), join(vault, file));
+  }
 }
-console.log(`[seed] target vault: ${target}`);
 
-// (write already satisfied: the two field reports are present in the vault)
-// index
-const rr = await reindexVault(target);
-if (!rr.ok) {
-  console.error("[seed] reindex failed:", rr.error);
+function check(result) {
+  if (result.ok) return result.value;
+  console.error(result.error.message);
   process.exit(1);
 }
-console.log("[seed] reindexed");
 
-// log the showcase tension
-const res = await addTension(target, {
-  title: "AMBER: genuine vs dangle",
-  sourceA: A,
-  claimA: "AMBER is a genuine defector (NIGHTINGALE, B2)",
-  sourceB: B,
-  claimB: "AMBER is a dangle/plant (MAGPIE, C3)",
-  kind: "factual",
-  loggedBy: "agent:berlin-bureau-seed",
-});
-if (!res.ok) {
-  console.error("[seed] addTension failed:", res.error);
+console.log("Berlin Bureau ·", vault);
+if (![sourceA, sourceB].every(path => existsSync(join(vault, path)))) {
+  console.error("This vault needs both AMBER reports. Run without a path for a fresh copy.");
   process.exit(1);
 }
-console.log(`[seed] logged tension ${res.value.id} (factual, unresolved)`);
-
-// self-check: the tension log names both sides and is factual/unresolved
-const log = readFileSync(join(target, ".daftari", "tensions.md"), "utf-8");
-const ok = log.includes(A) && log.includes(B) && /factual/i.test(log);
-if (!ok) {
-  console.error("[seed] ASSERTION FAILED: tension log missing a source path or kind");
+const previous = check(await listTensions(vault));
+if (previous.some(t => [t.sourceA, t.sourceB].includes(sourceA) && [t.sourceA, t.sourceB].includes(sourceB))) {
+  console.error("These reports already have a tension. Run without a path to replay the case.");
   process.exit(1);
 }
-console.log("[seed] OK — tension holds both AMBER reports open for analyst arbitration");
-console.log(`[seed] inspect: cat ${join(target, ".daftari", "tensions.md")}`);
+
+// A lexical index lets a first-time reader run the demo without a model download.
+// Preserve the original full reindex behavior for an existing vault.
+const index = check(await reindexVault(vault, { lexicalOnly: fresh }));
+if (index.skipped.some(doc => [sourceA, sourceB].includes(doc.path)) ||
+    (fresh && (index.skipped.length > 0 || index.invalidFrontmatter.length > 0))) {
+  console.error("Check the case files before logging the tension.", index.skipped, index.invalidFrontmatter);
+  process.exit(1);
+}
+console.log(index.documentCount, "documents indexed");
+
+const entry = check(await addTension(vault, disagreement));
+const saved = check(await listTensions(vault, "unresolved")).find(t => t.id === entry.id);
+if (!saved || saved.kind !== "factual" || saved.sourceA !== sourceA || saved.sourceB !== sourceB) {
+  console.error("The saved tension does not match both AMBER reports.");
+  process.exit(1);
+}
+console.log(saved.id, "·", saved.kind, "·", saved.status);
+console.log(" A ", saved.claimA, "\n B ", saved.claimB);
+console.log("Read the log at", join(vault, ".daftari/tensions.md"));
+if (fresh) {
+  console.log("\nMCP client configuration for this copy");
+  const server = {
+    command: process.execPath,
+    args: [resolve(here, "../../dist/cli.js"), "--vault", vault, "--user", "analyst", "--role", "reader"],
+  };
+  console.log(JSON.stringify({ mcpServers: { "berlin-bureau": server } }, null, 2));
+}

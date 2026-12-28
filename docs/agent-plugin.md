@@ -17,7 +17,7 @@ the repo root carries `.claude-plugin/marketplace.json`.
 
 ## Install
 
-Requires Node.js 20+ with `npx` available to the app.
+Requires Node.js 20.9 or newer with `npx` available to the app.
 
 **Claude Code and Cowork:**
 
@@ -61,7 +61,7 @@ In Claude and Cowork, memory lives in the vault folder you chose. In ChatGPT
 and Codex, on first start the server scaffolds an empty vault (no example documents) at
 `${PLUGIN_DATA}/vault` — a data directory the host keeps across plugin
 updates. It is an ordinary Daftari vault: markdown plus Git, readable in any
-editor and usable from any other MCP client via `daftari install`.
+editor. To use another MCP client, [configure it with the same vault path](getting-started.md#2-connect-one-client) after stopping the first client.
 
 The server exposes the `standard` tool tier: search, read, write, append,
 promote, supersede, deprecate, and provenance.

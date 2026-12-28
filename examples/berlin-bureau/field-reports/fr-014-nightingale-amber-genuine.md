@@ -1,7 +1,14 @@
 ---
 title: "FR-014 — NIGHTINGALE on AMBER"
-source_reliability: "B2"
+domain: accumulation
+collection: field-reports
+status: canonical
+confidence: medium
 created: 1971-04-12
+updated: 1971-04-12
+updated_by: human:duty-officer
+provenance: direct
+source_reliability: "B2"
 ---
 
 > [!source] NIGHTINGALE, verbal, East Berlin safe house, 1971-04-12

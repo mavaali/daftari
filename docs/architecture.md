@@ -563,7 +563,10 @@ entry (and shadow record) carries `principal: <user>` — the *authenticated*
 identity — alongside the caller-supplied `agent` claim, so loop actions are
 attributable as ground truth, not assertion.
 
-A missing or unmatched role resolves to a deny-all **guest**. A malformed
+On stdio a missing `--role` uses the configured `default_role` (`admin` in
+a fresh `--init` vault). Without a default, or when the selected role is
+unknown, the process has **guest** permissions and no collection access.
+HTTP uses its own authentication settings. A malformed
 config makes the server refuse to start: a permission layer that silently loads
 a broken policy is worse than one that won't boot.
 
@@ -771,8 +774,9 @@ Three of its concerns are simple enough to state in a line:
   machine-local `consumes.jsonl` is named as no data instead of silently
   resembling an all-current graph.
 - **Lifecycle.** The `draft → canonical → deprecated / superseded` status
-  progression. `vault_promote` and `vault_deprecate` move documents along it;
-  promotion is gated on complete frontmatter and the `promote` permission.
+  progression. `vault_promote` and `vault_deprecate` move documents along it.
+  Promotion requires complete frontmatter, explicit confidence, collection
+  write access and the `promote` permission.
 
 A full local `vault_read` with a `run_id` records the exact revision it served.
 When that run writes another document, each compiled input carries the time
