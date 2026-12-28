@@ -112,6 +112,53 @@ describe("compiled evidence uses the actual read revision", () => {
     expect((await standing())?.edges[0].staleness).toBe("pending-broken");
   });
 
+  it.each(["reordered", "minimal"])(
+    "recognizes bookkeeping on %s YAML without changing the original read token",
+    async (layout) => {
+      const file = join(root, source);
+      const prior = readFileSync(file, "utf8").replace("updated_by: editor", "updated_by: ops");
+      const authored =
+        layout === "reordered"
+          ? prior.replace(/(title: [^\n]+\n)(domain: [^\n]+\n)/, "$2$1")
+          : `---
+title: pricing/atlas.md
+domain: accumulation
+collection: pricing
+status: draft
+confidence: high
+created: 2026-01-01
+updated: 2026-01-01
+updated_by: ops
+provenance: direct
+---
+
+Returns within 30 days.
+`;
+      expect(authored).not.toBe(prior);
+      writeFileSync(file, authored);
+      const seen = await see();
+      await write(source, "Returns within 30 days.");
+      await save();
+      expect((await inputs())[0].read_version).toBe(seen.version);
+      expect(value(await vaultRead(root, source)).version).not.toBe(seen.version);
+      expect((await standing())?.edges[0].staleness).toBe("pending-compatible");
+    },
+  );
+
+  it("still catches an external change to custom metadata after bookkeeping", async () => {
+    const file = join(root, source);
+    const prior = readFileSync(file, "utf8").replace("updated_by: editor", "updated_by: ops");
+    writeFileSync(file, prior.replace("title:", "contract: {window: 30, team: ops}\ntitle:"));
+    await see();
+    await write(source, "Returns within 30 days.");
+    await save();
+    expect((await standing())?.edges[0].staleness).toBe("pending-compatible");
+    const saved = readFileSync(file, "utf8");
+    expect(saved).toContain("window: 30");
+    writeFileSync(file, saved.replace("window: 30", "window: 14"));
+    expect((await standing())?.edges[0].staleness).toBe("pending-broken");
+  });
+
   it("a bookkeeping write cannot mask a separate change to the observed source", async () => {
     await see();
     await write(source, "Returns within 30 days.");

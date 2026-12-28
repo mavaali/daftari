@@ -68,8 +68,24 @@ export function unitContentHash(text: string): string {
 // fields before calling such a change compatible. Never retain raw values.
 export function nonBookkeepingHash(doc: ParsedDocument): string | undefined {
   try {
-    const fields = Object.entries(doc.raw).filter(([key]) => !BOOKKEEPING_FIELDS.has(key));
-    return sha256Hex(JSON.stringify([fields, doc.content.replace(/\r\n/g, "\n")]));
+    // A save orders keys and fills optional defaults. Use the schema for
+    // missing fields only. Preserve authored values, including extensions,
+    // and never replace invalid data with the validator's fallback values.
+    const authored = Object.entries(doc.raw).filter(([, value]) => value != null);
+    const fields = {
+      ...(doc.validation.valid ? doc.frontmatter : {}),
+      ...Object.fromEntries(authored),
+    };
+    for (const key of BOOKKEEPING_FIELDS) delete fields[key];
+    const text = JSON.stringify([fields, doc.content.replace(/\r\n/g, "\n")], (_, value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+      return Object.fromEntries(
+        Object.keys(value)
+          .sort()
+          .map((k) => [k, value[k]]),
+      );
+    });
+    return sha256Hex(text);
   } catch {
     // E.g. a recursive YAML alias. The read still has an exact version.
     return undefined;
