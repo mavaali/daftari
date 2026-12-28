@@ -774,8 +774,9 @@ Three of its concerns are simple enough to state in a line:
   machine-local `consumes.jsonl` is named as no data instead of silently
   resembling an all-current graph.
 - **Lifecycle.** The `draft → canonical → deprecated / superseded` status
-  progression. `vault_promote` and `vault_deprecate` move documents along it;
-  promotion is gated on complete frontmatter and the `promote` permission.
+  progression. `vault_promote` and `vault_deprecate` move documents along it.
+  Promotion requires complete frontmatter, explicit confidence, collection
+  write access and the `promote` permission.
 
 A full local `vault_read` with a `run_id` records the exact revision it served.
 When that run writes another document, each compiled input carries the time

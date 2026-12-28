@@ -130,6 +130,9 @@ configured <code>repo_root</code>; it does not grant arbitrary file reads.</p>
 <p><code>manage_integrations</code> is also separate. It permits OAuth connection and webhook
 verification management for vault-wide source integrations. Leave it off agent
 and reader roles.</p>
+<p><code>vault_promote</code> requires both <code>promote: true</code> and write access to the
+document's collection. For example, a curator who can write only to
+<code>_drafts</code> cannot promote a draft filed in <code>pricing</code>.</p>
 <p><code>promote</code> is the only grant that can make a document <code>canonical</code>. A role
 without it is refused when any write would set <code>canonical</code> on a new or
 non-canonical document — <code>vault_write</code>, <code>vault_merge</code> (including a status
@@ -394,6 +397,11 @@ daftari <span class="hljs-built_in">sync</span> --vault ./empty-dir --restore --
 the rebuildable SQLite index and lock files. It also excludes <code>.git/config</code> and
 <code>.git/hooks</code>, because a backup channel must not deliver executable Git
 configuration. Re-add remotes and local hooks after restore.</p>
+<p>On POSIX, <code>notes\a.md</code> is one filename. <code>notes/a.md</code> is a file inside a
+directory. Sync and restore preserve both. If sync flags an ambiguous or
+excluded spelling, rename the file before retrying. Windows cannot restore
+a literal backslash in a filename. To move such a backup to Windows,
+restore it on POSIX, rename the affected files and sync a fresh backup.</p>
 <p>Cloud SDKs are optional peer dependencies. Install the backend in use:</p>
 <pre><code class="hljs language-bash">npm install @aws-sdk/client-s3
 <span class="hljs-comment"># or</span>

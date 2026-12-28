@@ -113,10 +113,10 @@ choose a minimum confidence as an editorial policy.</p>
 <pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_promote</span>
 <span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:curator"</span> <span class="hljs-punctuation">}</span>
 </code></pre>
-<p>Promotion <strong>refuses</strong> unless the document is currently a draft, its frontmatter
-is complete, and a confidence level has been explicitly set — and unless the
-loop's role has <code>promote: true</code>. A refusal is informative: it tells you exactly
-what is missing. Fix that, then re-promote.</p>
+<p>To promote this draft, check that its frontmatter is complete and its
+confidence is explicit. The curator needs <code>promote: true</code> and write access
+to the document’s collection. If the call fails, address the reason in
+the response before trying again.</p>
 <h3 id="2e-orphanfiles-no-inbound-links-or-sources-citations">2e. <code>orphanFiles</code> — no inbound links or <code>sources</code> citations</h3>
 <p>A document no other document links to or cites in <code>sources</code> is disconnected
 knowledge. A backticked path doesn't count; the finding lists documents that

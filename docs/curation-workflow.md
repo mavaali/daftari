@@ -86,10 +86,10 @@ choose a minimum confidence as an editorial policy.
 { "path": "pricing/helios-forecast.md", "agent": "agent:curator" }
 ```
 
-Promotion **refuses** unless the document is currently a draft, its frontmatter
-is complete, and a confidence level has been explicitly set — and unless the
-loop's role has `promote: true`. A refusal is informative: it tells you exactly
-what is missing. Fix that, then re-promote.
+To promote this draft, check that its frontmatter is complete and its
+confidence is explicit. The curator needs `promote: true` and write access
+to the document’s collection. If the call fails, address the reason in
+the response before trying again.
 
 ### 2e. `orphanFiles` — no inbound links or `sources` citations
 

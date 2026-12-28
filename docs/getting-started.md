@@ -201,9 +201,10 @@ note you just checked**.
 { "path": "pricing/helios-billing-check.md", "agent": "agent:practice" }
 ```
 
-Promotion requires a draft with valid frontmatter, explicit confidence and
-a role with `promote: true`. The note becomes `canonical`. Its confidence
-stays `low` until someone changes it separately. The same grant covers
+Promotion requires a draft with valid frontmatter and explicit confidence.
+Your role needs both `promote: true` and write access to `pricing` for this
+example. The note becomes `canonical`. Its confidence stays `low` until
+someone changes it separately. The promotion grant also covers
 changes into and out of canonical status through writes, merges and other
 lifecycle tools. For a ratified action, the ratifier needs the grant.
 

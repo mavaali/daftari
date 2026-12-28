@@ -66,6 +66,10 @@ configured `repo_root`; it does not grant arbitrary file reads.
 verification management for vault-wide source integrations. Leave it off agent
 and reader roles.
 
+`vault_promote` requires both `promote: true` and write access to the
+document's collection. For example, a curator who can write only to
+`_drafts` cannot promote a draft filed in `pricing`.
+
 `promote` is the only grant that can make a document `canonical`. A role
 without it is refused when any write would set `canonical` on a new or
 non-canonical document — `vault_write`, `vault_merge` (including a status
@@ -400,6 +404,12 @@ Sync includes markdown, `.git`, and durable `.daftari` journals. It excludes
 the rebuildable SQLite index and lock files. It also excludes `.git/config` and
 `.git/hooks`, because a backup channel must not deliver executable Git
 configuration. Re-add remotes and local hooks after restore.
+
+On POSIX, `notes\a.md` is one filename. `notes/a.md` is a file inside a
+directory. Sync and restore preserve both. If sync flags an ambiguous or
+excluded spelling, rename the file before retrying. Windows cannot restore
+a literal backslash in a filename. To move such a backup to Windows,
+restore it on POSIX, rename the affected files and sync a fresh backup.
 
 Cloud SDKs are optional peer dependencies. Install the backend in use:
 

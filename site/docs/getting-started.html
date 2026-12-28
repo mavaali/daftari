@@ -215,9 +215,10 @@ note you just checked</strong>.</p>
 <pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_promote</span>
 <span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-billing-check.md"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:practice"</span> <span class="hljs-punctuation">}</span>
 </code></pre>
-<p>Promotion requires a draft with valid frontmatter, explicit confidence and
-a role with <code>promote: true</code>. The note becomes <code>canonical</code>. Its confidence
-stays <code>low</code> until someone changes it separately. The same grant covers
+<p>Promotion requires a draft with valid frontmatter and explicit confidence.
+Your role needs both <code>promote: true</code> and write access to <code>pricing</code> for this
+example. The note becomes <code>canonical</code>. Its confidence stays <code>low</code> until
+someone changes it separately. The promotion grant also covers
 changes into and out of canonical status through writes, merges and other
 lifecycle tools. For a ratified action, the ratifier needs the grant.</p>
 <p>Now retire the practice note. There is no successor, so omit <code>superseded_by</code>.

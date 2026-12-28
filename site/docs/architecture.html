@@ -749,8 +749,9 @@ observed <code>consumes</code> coverage. It is not a freshness verdict: an absen
 machine-local <code>consumes.jsonl</code> is named as no data instead of silently
 resembling an all-current graph.</li>
 <li><strong>Lifecycle.</strong> The <code>draft → canonical → deprecated / superseded</code> status
-progression. <code>vault_promote</code> and <code>vault_deprecate</code> move documents along it;
-promotion is gated on complete frontmatter and the <code>promote</code> permission.</li>
+progression. <code>vault_promote</code> and <code>vault_deprecate</code> move documents along it.
+Promotion requires complete frontmatter, explicit confidence, collection
+write access and the <code>promote</code> permission.</li>
 </ul>
 <p>A full local <code>vault_read</code> with a <code>run_id</code> records the exact revision it served.
 When that run writes another document, each compiled input carries the time
