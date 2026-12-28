@@ -65,9 +65,12 @@ discovery.
    Discovery failing is visible at the client; the repo's fail-loud rule is
    for postures that silently weaken security. Fail-loud would also break
    every loopback-IdP test fixture, since `public_base_url` must be HTTPS.
-4. **No gates on the document.** The normal flow is 401 (which charges the
-   penalty box) then the discovery fetch; gating discovery would lock a client
-   out of sign-in. A precomputed string does no vault work.
+4. **Allow the sign-in sequence.** With discovery enabled, a credential-free
+   request to either MCP path gets an audited 401 without consuming the
+   failure budget. Even at `auth_failure_burst: 1`, the client can fetch
+   metadata and retry immediately with a token. Invalid credentials still
+   count, and an existing lockout still applies to MCP requests. The public
+   metadata document stays available throughout.
 5. **No `scopes_supported`.** Daftari has no scopes; roles come from the
    subjects table. Kill condition: an IdP that requires a scope to mint an
    access token for a custom API forces an optional passthrough — additive,

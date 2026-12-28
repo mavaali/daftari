@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   challengeHeader,
   discoveryEndpoints,
@@ -68,8 +68,7 @@ ${extraServer}  auth:
   return dir;
 }
 
-// One running serve + fake IdP per describe block, so the auth-failure
-// penalty box charged by one case never leaks into another.
+// Each fixture has its own serve instance, penalty box and fake IdP.
 interface Fixture {
   origin: string;
   handle: ServeHandle;
@@ -184,6 +183,31 @@ describe("discoveryEndpoints (pure)", () => {
   });
 });
 
+// Use HTTP for the retry so the SDK's version negotiation cannot mask a 429.
+function listTools(f: Fixture, path: string, authorization?: string): Promise<Response> {
+  return fetch(`${f.origin}${path}`, {
+    method: "POST",
+    headers: {
+      ...(authorization === undefined ? {} : { authorization }),
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": "tools/list",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    }),
+  });
+}
+
 describe("serve OAuth discovery (RFC 9728 + RFC 6750 challenge)", () => {
   let f: Fixture;
 
@@ -245,20 +269,21 @@ describe("serve OAuth discovery (RFC 9728 + RFC 6750 challenge)", () => {
     }
   });
 
-  it("a 401 on /mcp carries the resource_metadata challenge, with invalid_token when a bearer was sent", async () => {
-    const bare = await fetch(`${f.origin}/mcp`, { method: "POST", body: "{}" });
-    expect(bare.status).toBe(401);
-    expect(bare.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${METADATA_URL}"`);
+  it.each(["Bearer", "bearer", "bEaReR"])(
+    "reports invalid_token for an invalid %s token",
+    async (scheme) => {
+      const garbage = await listTools(f, "/mcp", `${scheme} not-a-jwt`);
+      expect(garbage.status).toBe(401);
+      expect(garbage.headers.get("www-authenticate")).toBe(
+        `Bearer resource_metadata="${METADATA_URL}", error="invalid_token"`,
+      );
+    },
+  );
 
-    const garbage = await fetch(`${f.origin}/mcp`, {
-      method: "POST",
-      body: "{}",
-      headers: { Authorization: "Bearer not-a-jwt" },
-    });
-    expect(garbage.status).toBe(401);
-    expect(garbage.headers.get("www-authenticate")).toBe(
-      `Bearer resource_metadata="${METADATA_URL}", error="invalid_token"`,
-    );
+  it.each(["bearer", "bEaReR"])("accepts a valid JWT with the %s scheme", async (scheme) => {
+    const token = await f.signJwt("alice@example.com", RESOURCE);
+    const res = await listTools(f, "/mcp", `${scheme} ${token}`);
+    expect(res.status).toBe(200);
   });
 
   it("a 403 for an authenticated-but-unmapped subject carries NO challenge", async () => {
@@ -305,34 +330,51 @@ describe("serve OAuth discovery (RFC 9728 + RFC 6750 challenge)", () => {
   });
 });
 
-describe("discovery is outside the auth-failure penalty box", () => {
+describe("OAuth discovery and the auth-failure penalty box", () => {
+  const oneFailure = "  limits:\n    auth_failure_burst: 1\n    auth_failures_per_minute: 1\n";
+
   let f: Fixture;
 
-  beforeAll(async () => {
-    // A tight burst so two bad requests trip the box.
-    f = await startFixture(
-      "  limits:\n    auth_failure_burst: 2\n    auth_failures_per_minute: 1\n",
-    );
+  beforeEach(async () => {
+    f = await startFixture(oneFailure);
   }, 60_000);
 
-  afterAll(async () => {
+  afterEach(async () => {
     await f.close();
   });
 
-  it("stays reachable while the caller is being rate-limited for bad credentials", async () => {
-    let last = 0;
-    for (let i = 0; i < 4; i++) {
-      const res = await fetch(`${f.origin}/mcp`, {
-        method: "POST",
-        body: "{}",
-        headers: { Authorization: "Bearer still-not-a-jwt" },
-      });
-      last = res.status;
-    }
-    expect(last).toBe(429);
-    const meta = await fetch(`${f.origin}${WELL_KNOWN_PATH}`);
-    expect(meta.status).toBe(200);
-    expect(await meta.json()).toEqual(EXPECTED_DOCUMENT);
+  it.each(["/mcp", "/daftari/mcp"])(
+    "allows immediate sign-in after a bare challenge on %s",
+    async (path) => {
+      const bare = await listTools(f, path);
+      expect(bare.status).toBe(401);
+      expect(bare.headers.get("www-authenticate")).toBe(
+        `Bearer resource_metadata="${METADATA_URL}"`,
+      );
+      const meta = await fetch(`${f.origin}${WELL_KNOWN_PATH}`);
+      expect(meta.status).toBe(200);
+      expect(await meta.json()).toEqual(EXPECTED_DOCUMENT);
+
+      const token = await f.signJwt("alice@example.com", RESOURCE);
+      const retry = await listTools(f, path, `Bearer ${token}`);
+      expect(retry.status).toBe(200);
+    },
+  );
+
+  it.each(["bearer not-a-jwt", "Bearer"])(
+    "still charges for '%s' and serves metadata during lockout",
+    async (authorization) => {
+      expect((await listTools(f, "/mcp", authorization)).status).toBe(401);
+      expect((await listTools(f, "/mcp")).status).toBe(429);
+      const meta = await fetch(`${f.origin}${WELL_KNOWN_PATH}`);
+      expect(meta.status).toBe(200);
+      expect(await meta.json()).toEqual(EXPECTED_DOCUMENT);
+    },
+  );
+
+  it("keeps the penalty for missing credentials on the board API", async () => {
+    expect((await fetch(`${f.origin}/api/board`)).status).toBe(401);
+    expect((await listTools(f, "/mcp")).status).toBe(429);
   });
 });
 

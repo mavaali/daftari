@@ -345,7 +345,7 @@ export function matchToken(presented: string, tokens: ResolvedToken[]): Resolved
 function bearerFrom(req: IncomingMessage): string | null {
   const header = req.headers.authorization;
   if (typeof header !== "string") return null;
-  const m = /^Bearer\s+(.+)$/.exec(header);
+  const m = /^Bearer\s+(.+)$/i.exec(header);
   return m ? (m[1] as string) : null;
 }
 
@@ -724,20 +724,17 @@ export async function startHttpServer(
   //   - anything else is 401. With no auth at all (startup gating
   //     guarantees loopback) every request runs as the deny-all guest.
   //
-  // `auditPath` is the route pathname threaded in by the caller so that
-  // board-route auth failures log the actual board path (e.g. "/api/board")
-  // rather than the hardcoded "/mcp". Defaults to the request's own URL path.
+  // The caller passes the matched pathname for auditing and MCP discovery.
   const authenticate = async (
     req: IncomingMessage,
     res: ServerResponse,
-    auditPath?: string,
+    pathname: string,
     // When set and the request is a browser (Accept: text/html) that fails
     // authentication with a 401 (missing/invalid credential — NOT a 403
     // unmapped-subject), redirect there instead of writing the JSON 401. Lets
     // GET /board send a browser to the login page (bead 7q9, U6).
     htmlRedirectTo?: string,
   ): Promise<AccessContext | null> => {
-    const effectiveAuditPath = auditPath ?? new URL(req.url ?? "/", "http://localhost").pathname;
     if (!authConfigured) {
       return resolveAccess(config, "guest", GUEST_ROLE);
     }
@@ -771,7 +768,7 @@ export async function startHttpServer(
               ...(subject !== undefined ? { subject } : {}),
               remote: remoteOf(req),
               method: req.method ?? "",
-              path: effectiveAuditPath,
+              path: pathname,
             });
             writeJson(res, 403, {
               error: "forbidden",
@@ -793,9 +790,11 @@ export async function startHttpServer(
     // the 401 below (an invalid cookie is never a guest downgrade). The double-submit CSRF check is NOT
     // done here — authentication and CSRF are separate concerns; the board
     // route layer enforces CSRF on cookie-authed state-changing requests.
+    let hasCredential = req.headers.authorization !== undefined;
     if (session !== null) {
       const cookie = cookiesFrom(req).get(SESSION_COOKIE);
       if (cookie !== undefined) {
+        hasCredential = true;
         const verified = verifySession(
           cookie,
           session.key,
@@ -813,15 +812,19 @@ export async function startHttpServer(
         }
       }
     }
-    chargePenalty(penaltyBox, remoteOf(req), Date.now());
+    // A bare MCP request starts OAuth discovery. Charging its 401 can block
+    // the authenticated retry at burst 1. Even malformed credentials count.
+    if (hasCredential || !discovery?.mcpPaths.includes(pathname)) {
+      chargePenalty(penaltyBox, remoteOf(req), Date.now());
+    }
     audit({
       outcome: "deny-401",
       // 8 hex of sha256(presented) — correlates repeated bad tokens, useless
       // for reconstruction; successful bearers are never hashed in.
-      ...(bearerFrom(req) !== null ? { token_hint: tokenHint(bearerFrom(req) as string) } : {}),
+      ...(presented !== null ? { token_hint: tokenHint(presented) } : {}),
       remote: remoteOf(req),
       method: req.method ?? "",
-      path: effectiveAuditPath,
+      path: pathname,
     });
     if (htmlRedirectTo !== undefined && acceptsHtml(req)) {
       // Browser hitting a protected page with no session → send it to login
@@ -835,10 +838,7 @@ export async function startHttpServer(
     // above stays header-less on purpose: no re-auth fixes an absent
     // subjects entry, and advertising insufficient_scope invites a loop.
     if (discovery !== null) {
-      res.setHeader(
-        "WWW-Authenticate",
-        challengeHeader(discovery.metadataUrl, bearerFrom(req) !== null),
-      );
+      res.setHeader("WWW-Authenticate", challengeHeader(discovery.metadataUrl, presented !== null));
     }
     writeJson(res, 401, {
       error: "unauthorized",
@@ -906,13 +906,9 @@ export async function startHttpServer(
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
     // OAuth discovery document — pre-auth by definition, and deliberately
-    // outside every ops-floor gate: the normal flow is a 401 (which charges
-    // the penalty box) followed by this fetch, so gating it would lock a
-    // client out of sign-in; no principal exists yet for the per-principal
-    // bucket; and a precomputed string does no vault work worth a slot. Not
-    // audited either — AuthOutcome is allow/deny/throttle, and anonymous
-    // probes of a public document are a log-flood vector with no forensic
-    // value (the remote is already on the 401 that preceded it).
+    // outside every ops-floor gate. Even a client throttled for a bad token
+    // can fetch the metadata. This public, precomputed response needs no
+    // principal or vault work. Only the preceding 401 is audited.
     if (
       discovery !== null &&
       discoveryBody !== null &&

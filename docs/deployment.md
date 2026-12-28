@@ -202,6 +202,11 @@ With that config daftari serves
   an unmapped subject carries no challenge: no re-authentication fixes a
   missing `subjects` entry.
 
+With discovery enabled, the initial MCP request without credentials returns
+401 without consuming the authentication failure budget. The client can
+fetch metadata and retry immediately. Daftari accepts the `Bearer` scheme
+in any letter case. Invalid credentials still count toward the limit.
+
 Users enter exactly `<public_base_url>/mcp` in their client — no trailing
 slash, no explicit `:443`. Both `resource` and the token audience are exact
 string matches, so a variant spelling fails sign-in.
