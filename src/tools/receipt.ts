@@ -234,7 +234,7 @@ async function resolveChain(
 //   cites-expired-upstream        — a readable source is past its TTL or
 //                                   its valid_until (nlzr).
 //   cites-pending-broken-upstream — a compiled upstream input changed
-//                                   incompatibly since this doc was compiled
+//                                   incompatibly since the evidence baseline
 //                                   (the edge-staleness class vault_read
 //                                   banners).
 //
@@ -247,6 +247,7 @@ export const UPSTREAM_FLAGS = [
   "cites-pending-broken-upstream",
   "cites-retracted-upstream",
   "cites-superseded-upstream",
+  "cites-unchecked-upstream",
   "cites-unreadable-source",
   "cites-unverifiable-source",
 ] as const;
@@ -379,6 +380,7 @@ async function upstreamFlagsFor(
       ctx.stale.provenance,
       (u) => sourceVerifiable(db, access, u),
       unitHasher(ctx.vaultRoot),
+      ctx.seesAll,
     );
     const { visible, hiddenPending } =
       access && !ctx.seesAll
@@ -386,6 +388,9 @@ async function upstreamFlagsFor(
         : { visible: rows, hiddenPending: "none" as const };
     if (visible.some((r) => r.staleness === "pending-broken")) {
       flags.add("cites-pending-broken-upstream");
+    }
+    if (visible.some((r) => r.staleness === "pending-unchecked")) {
+      flags.add("cites-unchecked-upstream");
     }
     if (visible.some((r) => r.staleness === "unverifiable")) flags.add("cites-broken-source");
     if (hiddenPending !== "none") flags.add("cites-unreadable-source");

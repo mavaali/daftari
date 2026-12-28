@@ -10,10 +10,10 @@ import {
   hasAnyRead,
   isProposeOnly,
 } from "../access/rbac.js";
+import { recordPositionTensions } from "../curation/position-tensions.js";
 import {
   applyAssert,
   comparePositions,
-  conflictPairs,
   dissentIds,
   isContested,
   legacySnapshot,
@@ -23,7 +23,6 @@ import {
 import { principalKindForVault } from "../curation/review-log.js";
 import { stageActionWithConflictCheck } from "../curation/staged-actions.js";
 import {
-  addTension,
   listTensions,
   type ResolutionKind,
   resolveTension,
@@ -50,6 +49,7 @@ import {
 import { readFile, resolveVaultPath } from "../storage/local.js";
 import { collectionOf, type ToolDefinition } from "./read.js";
 import {
+  isLandedCommitFailure,
   loadTargetDocument,
   performFrontmatterWrite,
   requireIndexReady,
@@ -90,6 +90,7 @@ export interface AssertResult {
   contested: boolean;
   tension_ids: string[];
   tension_error?: string;
+  shadow?: boolean;
   commit: string | null;
   committed: boolean;
   staged_id?: string;
@@ -195,7 +196,7 @@ export async function vaultAssert(
         title: string;
         applied: ReturnType<typeof applyAssert>;
         contested: boolean;
-        written: WriteResult;
+        written: Result<WriteResult, Error>;
       };
 
   const attemptAssert = async (): Promise<Result<AssertAttempt, Error>> => {
@@ -243,6 +244,7 @@ export async function vaultAssert(
         actionType: "write",
         targetPath: target.value.relPath,
         proposedBy: agent.value,
+        assertedPositionId: applied.newPosition.id,
         rationale:
           `propose-only role '${access.roleName}': position ${stanceRaw.value} by ` +
           `'${principal}' staged for ratification`,
@@ -293,14 +295,14 @@ export async function vaultAssert(
       access,
       ...(runIdArg.value !== null ? { runId: runIdArg.value } : {}),
     });
-    if (!written.ok) return written;
+    if (!written.ok && !isLandedCommitFailure(written.error)) return written;
     return ok({
       kind: "written" as const,
       relPath: target.value.relPath,
       title: fm.title,
       applied,
       contested,
-      written: written.value,
+      written,
     });
   };
 
@@ -309,57 +311,25 @@ export async function vaultAssert(
   if (attempt.value.kind === "staged") return ok(attempt.value.result);
   const { relPath, title, applied, contested, written } = attempt.value;
 
-  // R-5 + locked R-3: one binary tension per NEW conflicting pair, skipped
-  // when an OPEN positional tension already names the same two ids on this
-  // doc. loggedBy = the asserting principal (DN-3) — the loop-authored
-  // ratify gate (CONSOLIDATE_AGENT) never fires on these. Each pair's
-  // list→covered→mint runs as one retryOnTensionLease attempt (slice-3
-  // §3.5's bounded jittered retry — this contention is system-generated,
-  // never caller-visible), with the coverage re-check INSIDE the attempt so
-  // a retry never double-mints.
-  const tensionIds: string[] = [];
-  let tensionError: string | undefined;
-  const pairs = conflictPairs(applied.newPosition, applied.positions);
-  const claim = (p: Position): string => p.statement ?? `${title} — ${p.stance} (${p.confidence})`;
-  for (const pair of pairs) {
-    const minted = await retryOnTensionLease(async () => {
-      const existing = await listTensions(vaultRoot);
-      if (!existing.ok) return existing;
-      const covered = existing.value.some(
-        (t) =>
-          t.kind === "positional" &&
-          !t.resolved &&
-          t.sourceA === relPath &&
-          ((t.positionA === pair.a.id && t.positionB === pair.b.id) ||
-            (t.positionA === pair.b.id && t.positionB === pair.a.id)),
-      );
-      if (covered) return ok(null);
-      return addTension(vaultRoot, {
-        kind: "positional",
-        title: `Positional: ${pair.a.principal} vs ${pair.b.principal} on ${title}`,
-        sourceA: relPath,
-        claimA: claim(pair.a),
-        sourceB: relPath,
-        claimB: claim(pair.b),
-        positionA: pair.a.id,
-        positionB: pair.b.id,
-        loggedBy: principal,
-      });
-    }, leaseDeps);
-    if (!minted.ok) tensionError = minted.error.message;
-    else if (minted.value) tensionIds.push(minted.value.id as string);
+  const tensions: Pick<AssertResult, "shadow" | "tension_ids" | "tension_error"> =
+    written.ok && written.value.shadow
+      ? { shadow: true, tension_ids: [] }
+      : await recordPositionTensions(vaultRoot, relPath, { title, ...applied }, leaseDeps);
+  if (!written.ok) {
+    if (!tensions.tension_error) return written;
+    return err(
+      new Error(`${written.error.message}. Tension log failed: ${tensions.tension_error}`),
+    );
   }
-
   return ok({
     path: relPath,
     action: "assert" as const,
     position: applied.newPosition,
     superseded_position_id: applied.superseded?.id ?? null,
     contested,
-    tension_ids: tensionIds,
-    ...(tensionError !== undefined ? { tension_error: tensionError } : {}),
-    commit: written.commit,
-    committed: written.committed,
+    ...tensions,
+    commit: written.value.commit,
+    committed: written.value.committed,
   });
 }
 
@@ -883,6 +853,10 @@ const assertToolDefinition: ToolDefinition = {
       contested: { type: "boolean" },
       tension_ids: { type: "array", items: { type: "string" } },
       tension_error: { type: "string" },
+      shadow: {
+        type: "boolean",
+        description: "Computed only. No position or tension was written.",
+      },
       commit: { type: ["string", "null"] },
       committed: { type: "boolean" },
       staged_id: { type: "string" },

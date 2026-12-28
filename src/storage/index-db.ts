@@ -1282,6 +1282,8 @@ export interface StagedActionRow {
   // producers whose proposed_diff is a full-field snapshot (see
   // StagedAction.baseVersion in curation/staged-actions.ts).
   base_version?: string | null;
+  // JSONL-only. Only vault_assert can mark a proposal as a position.
+  asserted_position_id?: string;
 }
 
 // Inserts or replaces a staged-action row by id. Used by the jsonl→sqlite

@@ -99,6 +99,9 @@ export interface HybridHit {
   // hiddenPendingUpstream bucket below, mirroring vault_read's visible /
   // hidden_pending split (#217). Absent = none. Tool handler, not ranker.
   pendingBrokenUpstream?: "some" | "many";
+  // No unique read revision for these visible inputs. This is uncertainty,
+  // separate from an observed change or a missing source.
+  pendingUncheckedUpstream?: "some" | "many";
   // #234: pending changes (any class, severity withheld) on compiled
   // upstream edges to units the caller cannot read. Absent = none.
   hiddenPendingUpstream?: "some" | "many";

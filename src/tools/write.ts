@@ -690,12 +690,11 @@ async function performWrite(params: {
       }
 
       if (commitError) {
-        return err(
-          new Error(
-            `${params.relPath} was written and indexed but the git commit failed: ` +
-              commitError.message,
-          ),
+        const failure = new Error(
+          `${params.relPath} was written and indexed but the git commit failed: ` +
+            commitError.message,
         );
+        return err(Object.assign(failure, { [landedCommitFailure]: true }));
       }
 
       return ok({
@@ -943,11 +942,19 @@ async function checkLeakGate(params: {
 // or retryOnStale silently stops retrying and the lost-update race returns.
 export const STALE_WRITE_PREFIX = "stale write:";
 
+// Only performWrite can attest that the file landed. Callers must finish
+// post-write bookkeeping and must not retry the mutation on this error.
+const landedCommitFailure = Symbol("landedCommitFailure");
+
+export function isLandedCommitFailure(error: Error): boolean {
+  return landedCommitFailure in error;
+}
+
 // A stale-write rejection from performWrite (base_version mismatch, above).
 // The ONE retryable failure: the rejection proves nothing was written,
 // committed, or indexed, so reload-and-recompute is always safe.
 export function isStaleWriteError(e: Error): boolean {
-  return e.message.startsWith(STALE_WRITE_PREFIX);
+  return !isLandedCommitFailure(e) && e.message.startsWith(STALE_WRITE_PREFIX);
 }
 
 // Runs `attempt` and, when it fails with a stale-write rejection, runs it
