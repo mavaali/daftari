@@ -49,6 +49,7 @@ import {
 import { readFile, resolveVaultPath } from "../storage/local.js";
 import { collectionOf, type ToolDefinition } from "./read.js";
 import {
+  isLandedCommitFailure,
   loadTargetDocument,
   performFrontmatterWrite,
   requireIndexReady,
@@ -195,7 +196,7 @@ export async function vaultAssert(
         title: string;
         applied: ReturnType<typeof applyAssert>;
         contested: boolean;
-        written: WriteResult;
+        written: Result<WriteResult, Error>;
       };
 
   const attemptAssert = async (): Promise<Result<AssertAttempt, Error>> => {
@@ -294,14 +295,14 @@ export async function vaultAssert(
       access,
       ...(runIdArg.value !== null ? { runId: runIdArg.value } : {}),
     });
-    if (!written.ok) return written;
+    if (!written.ok && !isLandedCommitFailure(written.error)) return written;
     return ok({
       kind: "written" as const,
       relPath: target.value.relPath,
       title: fm.title,
       applied,
       contested,
-      written: written.value,
+      written,
     });
   };
 
@@ -310,9 +311,16 @@ export async function vaultAssert(
   if (attempt.value.kind === "staged") return ok(attempt.value.result);
   const { relPath, title, applied, contested, written } = attempt.value;
 
-  const tensions = written.shadow
-    ? { shadow: true, tension_ids: [] }
-    : await recordPositionTensions(vaultRoot, relPath, { title, ...applied }, leaseDeps);
+  const tensions: Pick<AssertResult, "shadow" | "tension_ids" | "tension_error"> =
+    written.ok && written.value.shadow
+      ? { shadow: true, tension_ids: [] }
+      : await recordPositionTensions(vaultRoot, relPath, { title, ...applied }, leaseDeps);
+  if (!written.ok) {
+    if (!tensions.tension_error) return written;
+    return err(
+      new Error(`${written.error.message}. Tension log failed: ${tensions.tension_error}`),
+    );
+  }
   return ok({
     path: relPath,
     action: "assert" as const,
@@ -320,8 +328,8 @@ export async function vaultAssert(
     superseded_position_id: applied.superseded?.id ?? null,
     contested,
     ...tensions,
-    commit: written.commit,
-    committed: written.committed,
+    commit: written.value.commit,
+    committed: written.value.committed,
   });
 }
 

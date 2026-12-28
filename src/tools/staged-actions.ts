@@ -46,6 +46,7 @@ import type { ToolDefinition } from "./read.js";
 import { computeRepin } from "./repin.js";
 import {
   commitIdentity,
+  isLandedCommitFailure,
   isStaleWriteError,
   vaultDeprecate,
   vaultMerge,
@@ -700,9 +701,8 @@ async function decideLocked(
   }
 
   // --- approve: dispatch by action type to the matching write tool ---
-  // A dispatch failure — including a malformed proposed_diff — leaves the action
-  // pending so it can be retried; no decision record is written until a write
-  // lands. The proposed_diff carries the per-action payload set at stage time.
+  // A refusal before the write leaves the action pending for retry. If the
+  // file landed and Git failed, keep it applying for verified recovery.
   const diff =
     action.proposedDiff && typeof action.proposedDiff === "object"
       ? (action.proposedDiff as Record<string, unknown>)
@@ -1093,7 +1093,7 @@ async function decideLocked(
     return reopened.ok ? null : reopened.error;
   };
 
-  if (!dispatched.ok) {
+  if (!dispatched.ok && !isLandedCommitFailure(dispatched.error)) {
     const releaseError = await release(`approval did not apply: ${dispatched.error.message}`);
     if (releaseError) {
       return err(
@@ -1128,7 +1128,7 @@ async function decideLocked(
   // applied nothing. Recording a `ratified` decision over a write that never
   // landed would be false history — leave the action pending so a live-mode
   // ratification can really apply it later.
-  if (dispatched.value.shadow) {
+  if (dispatched.ok && dispatched.value.shadow) {
     const releaseError = await release("shadow mode: computed, not applied");
     if (releaseError) return err(releaseError);
     return ok({ action_id: id.value, decision, applied: false, shadow: true });
@@ -1136,7 +1136,16 @@ async function decideLocked(
 
   const tensions = assertion
     ? await recordPositionTensions(vaultRoot, action.targetPath, assertion)
-    : {};
+    : undefined;
+  if (!dispatched.ok) {
+    return err(
+      new Error(
+        `${dispatched.error.message}` +
+          (tensions?.tension_error ? `. Tension log failed: ${tensions.tension_error}` : "") +
+          `. ${id.value} stays 'applying' — resolve it with resolve_interrupted: "landed"`,
+      ),
+    );
+  }
 
   const recorded = await recordDecision(
     vaultRoot,

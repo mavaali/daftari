@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { acquireLock, openLockDb, releaseLock } from "../../src/access/locks.js";
@@ -11,6 +11,7 @@ import { vaultRead } from "../../src/tools/read.js";
 import { vaultSearch } from "../../src/tools/search.js";
 import { vaultRatify, vaultStageAction } from "../../src/tools/staged-actions.js";
 import { vaultWrite } from "../../src/tools/write.js";
+import { ensureGitRepo, statusPorcelain } from "../../src/utils/git.js";
 import { cleanupVault, makeTempVault } from "../helpers/temp-vault.js";
 
 const path = "pricing/atlas.md";
@@ -29,10 +30,10 @@ function value<T>(result: Result<T>): T {
 
 describe("approval of a proposed position", () => {
   let root: string;
-  function configure(shadow = false) {
+  function configure(shadow = false, autoCommit = false) {
     writeFileSync(
       join(root, ".daftari/config.yaml"),
-      `version: 1\nauto_commit: false\nshadow_mode: ${shadow}\n`,
+      `version: 1\nauto_commit: ${autoCommit}\nshadow_mode: ${shadow}\n`,
     );
   }
 
@@ -101,6 +102,53 @@ describe("approval of a proposed position", () => {
     const hits = value(await vaultSearch(root, { query: "Atlas" }, reader)).hits;
     expect(hits.find((hit) => hit.path === path)?.contestedCount).toBe(1);
     expect((await decide(id)).ok).toBe(false);
+    expect(await conflicts()).toHaveLength(1);
+  });
+
+  async function blockCommit() {
+    value(await ensureGitRepo(root));
+    configure(false, true);
+    const lock = join(root, ".git/index.lock");
+    writeFileSync(lock, "", { flag: "wx" });
+    return () => unlinkSync(lock);
+  }
+
+  it("keeps a direct objection visible when its Git commit fails after the write", async () => {
+    const unblock = await blockCommit();
+    const result = await vaultAssert(root, objection, { ...author, user: "dev" });
+    unblock();
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toMatch(/written and indexed.*commit failed/);
+    const doc = value(await vaultRead(root, path, reader));
+    expect(doc.frontmatter.positions).toHaveLength(2);
+    expect(doc.contestedCount).toBe(1);
+    expect(await conflicts()).toMatchObject([{ loggedBy: "dev", positionB: "pos-002" }]);
+  });
+
+  it("recovers a landed approval after Git fails without repeating the write or the tension", async () => {
+    const id = await propose();
+    const unblock = await blockCommit();
+    const result = await decide(id);
+    expect(result.ok).toBe(false);
+    expect(value(await vaultRead(root, path)).frontmatter.positions).toHaveLength(2);
+    expect(value(await getStagedActionById(root, id))?.status).toBe("applying");
+    if (!result.ok) expect(result.error.message).toMatch(/commit failed[\s\S]*resolve_interrupted/);
+    expect((await decide(id)).ok).toBe(false);
+    expect(await conflicts()).toMatchObject([{ loggedBy: "dev", positionB: "pos-002" }]);
+    const resolve = () =>
+      vaultRatify(root, { id, principal: "jo", resolve_interrupted: "landed" }, reviewer);
+    expect((await resolve()).ok).toBe(false);
+    unblock();
+    const recovered = value(await resolve());
+    expect(recovered).toMatchObject({
+      applied: false,
+      resolved_interrupted: "landed",
+      commit: expect.any(String),
+      tension_ids: [],
+    });
+    expect(value(await statusPorcelain(root, [path]))).toHaveLength(0);
+    expect(value(await getStagedActionById(root, id))?.status).toBe("ratified");
+    expect(value(await vaultRead(root, path)).frontmatter.positions).toHaveLength(2);
     expect(await conflicts()).toHaveLength(1);
   });
 
