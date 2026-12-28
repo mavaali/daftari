@@ -31,6 +31,9 @@ const RESOURCE = `${PUBLIC_BASE}/mcp`;
 const WELL_KNOWN_ROOT = "/.well-known/oauth-protected-resource";
 const WELL_KNOWN_PATH = `${WELL_KNOWN_ROOT}/daftari/mcp`;
 const METADATA_URL = `https://vault.test.example${WELL_KNOWN_PATH}`;
+// Used only by the discovery-off fixture (no public_base_url), where the
+// startup gate requires an explicit audience.
+const EXPLICIT_AUDIENCE = "daftari";
 
 const EXPECTED_DOCUMENT = {
   resource: RESOURCE,
@@ -38,7 +41,11 @@ const EXPECTED_DOCUMENT = {
   bearer_methods_supported: ["header"],
 };
 
-function buildVault(jwksUri: string, extraServer = "", publicBase = PUBLIC_BASE): string {
+function buildVault(
+  jwksUri: string,
+  extraServer = "",
+  publicBase: string | null = PUBLIC_BASE,
+): string {
   const dir = mkdtempSync(join(tmpdir(), "daftari-discovery-"));
   mkdirSync(join(dir, "notes"), { recursive: true });
   writeFileSync(
@@ -54,11 +61,10 @@ roles:
     read: [public]
     write: []
 server:
-  public_base_url: ${publicBase}
-${extraServer}  auth:
+${publicBase === null ? "" : `  public_base_url: ${publicBase}\n`}${extraServer}  auth:
     oauth:
       issuer: ${ISSUER}
-      jwks_uri: ${jwksUri}
+${publicBase === null ? `      audience: ${EXPLICIT_AUDIENCE}\n` : ""}      jwks_uri: ${jwksUri}
       subjects:
         "alice@example.com":
           user: human:alice
@@ -76,7 +82,10 @@ interface Fixture {
   close: () => Promise<void>;
 }
 
-async function startFixture(extraServer = "", publicBase = PUBLIC_BASE): Promise<Fixture> {
+async function startFixture(
+  extraServer = "",
+  publicBase: string | null = PUBLIC_BASE,
+): Promise<Fixture> {
   const pair = await generateKeyPair("RS256");
   const privateKey = pair.privateKey as CryptoKey;
   const jwk = await exportJWK(pair.publicKey);
@@ -375,6 +384,25 @@ describe("OAuth discovery and the auth-failure penalty box", () => {
   it("keeps the penalty for missing credentials on the board API", async () => {
     expect((await fetch(`${f.origin}/api/board`)).status).toBe(401);
     expect((await listTools(f, "/mcp")).status).toBe(429);
+  });
+
+  // The exemption exists so a client can follow the challenge to the metadata
+  // and come straight back with a token. With discovery off there is no
+  // challenge to follow, so a bare /mcp 401 is an ordinary failed attempt and
+  // is charged like one — the pre-discovery behaviour.
+  it("with discovery off (no public_base_url), a bare /mcp 401 is still charged", async () => {
+    const off = await startFixture(oneFailure, null);
+    try {
+      const bare = await listTools(off, "/mcp");
+      expect(bare.status).toBe(401);
+      expect(bare.headers.get("www-authenticate")).toBeNull();
+      expect((await listTools(off, "/mcp")).status).toBe(429);
+      // Lockout applies even to a token the IdP minted for the configured audience.
+      const token = await off.signJwt("alice@example.com", EXPLICIT_AUDIENCE);
+      expect((await listTools(off, "/mcp", `Bearer ${token}`)).status).toBe(429);
+    } finally {
+      await off.close();
+    }
   });
 });
 
