@@ -1,78 +1,47 @@
-# The curation loop — acting on advisory output
+# Review a vault without losing the evidence
 
-Daftari's curation engine is **advisory by design**. `vault_lint` reports
-problems; `vault_tension_log` records contradictions. Neither auto-fixes
-anything. This is the right call — no automated process should silently rewrite
-or delete knowledge — but it has a consequence:
-
-> A linter without a loop is a smoke detector with no fire department.
-
-The value of the curation layer is only realized when something *acts* on its
-output. Without a loop, the likely outcome is: `vault_lint` produces a report,
-nobody reads it, the vault accumulates stale documents and unresolved tensions,
-and the curation layer cheerfully tells you the vault is rotting without doing
-anything about it. That is the Obsidian-inbox problem at vault scale.
-
-This document is a **reference workflow**: a recommended agent loop that closes
-the gap between "the linter found a problem" and "the problem is fixed." v1
-does not ship an automated curation agent — but with this workflow you can run
-one yourself today, and it doubles as the spec for a future background agent.
-
-It is not a code change. It is the missing half of an advisory system.
-
----
+A finding is a reason to look. A change needs a reason of its own. For a
+concrete example, open [Berlin Bureau](../examples/berlin-bureau/README.md).
+The chief's hold order tells you what to do tonight. It leaves the two
+disagreeing cables on the review list.
 
 ## The loop at a glance
 
-```
-   on a cadence
-        │
-        ▼
-   vault_lint  ──▶  triage each finding  ──▶  act (re-verify · deprecate ·
-        │                                     promote · link · answer)
-        │
-   vault_status ─▶  resolve tensions     ──▶  fix the documents, then mark
-                                              the tension resolved by hand
-```
+1. Check vault health and choose one finding.
+2. Read the document, its sources and any contrary evidence.
+3. Make a specific, attributable change when the evidence supports it.
+4. Recheck the result. Leave unanswered questions and genuine disagreements visible.
 
-Run it after every *N* writes, or on a fixed cadence (weekly is a reasonable
-default for an actively-used vault). The loop has one job: drive `vault_lint`'s
-`totalFindings` and `vault_status`'s unresolved-tension count toward zero —
-*deliberately*, one finding at a time.
-
----
+For a scheduled review queue, see [operator workflows](operator-workflows.md#build-the-nightly-review-queue).
 
 ## 1. Trigger
 
-The loop begins with two read-only calls:
+Start with `vault_status` for an overview. Use `vault_lint` for specific
+findings. It reports problems without editing documents. It can also mark
+expired staged actions in the review queue.
 
 ```jsonc
-// vault_lint  — the actionable findings
-{}
-
-// vault_status — the dashboard: staleness distribution, unresolved tensions
+// vault_status
 {}
 ```
 
-`vault_lint` returns findings grouped under six checks. `vault_status` adds the
-staleness distribution and the unresolved-tension count. Together they are the
-loop's worklist. The default `vault_lint` result is a summary sized to fit a
-client's result limit: `counts` per check, plus clipped previews of the first
-few findings (a tight budget can leave a check's preview empty; its count
-survives). Pass `{ "filter": "<check>" }` to work one check at a time, 50
-findings per call with details in full, and `limit` and `offset` to page:
-`nextOffset` gives each check's resume point. `{ "filter": "<check>", "limit": 0 }`
-returns the staged and shadow lists whole, which the summary only previews.
+```jsonc
+// vault_lint
+{ "filter": "staleFiles" }
+```
 
-A note on the agent's **role**: the loop needs `write` permission on every
-collection it curates, and `promote: true` if it will promote drafts (step 2d).
-Run the loop under a role that has them, or it will be denied mid-loop.
+Use `{}` for a summary. The `counts` include findings even when a preview
+is empty. A filtered call returns up to 50 findings by default. Set
+`limit` to choose the page size and use the check's `nextOffset` as
+`offset` for the next page. For a filtered call, `limit: 0` returns the
+full staged and shadow lists.
 
----
+The report can include vault-wide health totals. For the actual visible disagreements use `vault_tension_triage`.
+Your role needs read access to both sides of a tension to see it.
 
 ## 2. Triage the lint report
 
-Each of the six checks has a recommended response. None of them is "ignore it."
+These are common findings. Look at the evidence before touching a file.
 
 ### 2a. `staleFiles` — past TTL, overdue for review
 
@@ -108,12 +77,13 @@ confidence forever is noise.
 
 ### 2d. Promote mature drafts
 
-For a draft (from 2b) that has **complete frontmatter** and **medium-or-higher
-confidence**, call `vault_promote`:
+For a draft you have reviewed, call `vault_promote`. This example uses the
+[forecast](worked-example.md) just before its promotion step. A team can
+choose a minimum confidence as an editorial policy.
 
 ```jsonc
 // vault_promote
-{ "path": "pricing/helios-spend-predictability.md", "agent": "agent:curator" }
+{ "path": "pricing/helios-forecast.md", "agent": "agent:curator" }
 ```
 
 Promotion **refuses** unless the document is currently a draft, its frontmatter
@@ -138,8 +108,7 @@ kind. For each orphan:
   back with `status: archived` to keep it for the record without it counting as
   live knowledge.
 
-> v1 does not track per-document read counts, so orphan triage is driven purely
-> by the inbound graph. "Nothing links to or cites it" is the available signal.
+> A missing inbound link or citation tells you nothing about how often someone reads the file.
 
 ### 2f. `unansweredQuestions` — open questions nothing answers
 
@@ -157,49 +126,53 @@ A question in some document's `questions_raised` that no document lists under
 
 ## 3. Resolve tensions
 
-Tensions are tracked separately from lint. `vault_status` reports the count of
-unresolved tensions; the full log lives in `.daftari/tensions.md`, one `## `
-block per tension, each carrying a `Status:` line.
+In the full tool tier, ask for the visible review queue.
 
-For each `unresolved` tension:
+```jsonc
+// vault_tension_triage
+{}
+```
 
-1. `vault_read` **both** source documents named in the entry.
-2. Determine which claim is correct — or flag genuine ambiguity for a human.
-3. Act on the documents: `vault_write` the losing document to correct it, or
-   `vault_deprecate` it (with `superseded_by` pointing at the winner).
-4. **Mark the tension resolved.** This is the one step with no MCP tool behind
-   it. `vault_tension_log` only *appends* new entries — by design, Daftari
-   records tensions and never resolves them. Resolution is a deliberate
-   curatorial act: edit `.daftari/tensions.md` directly and change that entry's
-   `Status:` line from `unresolved` to `resolved`. A human, or an agent with
-   filesystem access to the vault, does this by hand.
+Find the tension ID and open both paths with `vault_read`. For each claim,
+check which source supports it, when it applied and what else depends on it.
+The most recent report can be wrong. A decision to pause can leave both
+claims live.
 
-Fixing the documents without updating the `Status:` line leaves the tension
-showing as unresolved forever; updating the line without fixing the documents
-is a lie. Do both, in that order.
+| What you found | How to record it |
+| --- | --- |
+| Evidence is insufficient | Leave the tension open. Name the missing observation in the review. |
+| A successor actually replaces the old document | Preserve the lineage with `vault_supersede` and record the resolution as `superseded`. |
+| A claim was wrong | Make and verify the correction. Record `corrected` with the evidence. |
+| The team deliberately keeps both views on record | Use `accepted` for an acknowledged, persistent disagreement. This closes the review. |
+| The supposed conflict was a false alarm | Explain the distinction and use `invalid`. |
 
----
+`vault_tension_log` records a new tension. **Use `vault_tension_resolve`
+to close one.** The server stamps the time and the connected identity.
+A resolution records a decision about the disagreement. Make any necessary
+document corrections separately. The log alone doesn't change the source
+documents.
 
-## Why advisory + a loop beats auto-fix
+For example, suppose two usage reports initially seemed to describe the
+same run. You have since checked that the periods differ. Substitute the
+actual ID and path from your vault. This example does **not** describe the
+unresolved AMBER case.
 
-It is worth being explicit about why the curation engine does not just fix
-these things itself. Auto-fix would mean an automated process silently
-rewriting or deleting knowledge — promoting a draft no human vouched for,
-deprecating a document that was merely unfamiliar. Every change in Daftari is a
-deliberate, attributable act, recorded in git and the provenance log.
+```jsonc
+// vault_tension_resolve
+{
+  "id": "tension-007",
+  "kind": "invalid",
+  "rationale": "The trace labels confirm these are different four-week periods.",
+  "references": ["pricing/helios-forecast.md"]
+}
+```
 
-The loop preserves that. The linter surfaces; a deliberate agent (or human)
-decides; every fix is a normal, attributed write. You get the coherence of an
-actively-curated vault without ever handing an automated process a silent
-delete key.
-
-When v1's advisory engine grows a v2 background curation agent, *this workflow
-is its specification* — the same triage, the same tools, on a schedule.
-
----
+Verify the ID has left the live queue and re-read the documents. A missing
+or already resolved ID fails. Resolving a consolidation-loop tension requires
+`ratify`. Operators can also review the [Tension Court docket](operator-workflows.md#decide-contradictions-in-tension-court).
 
 ## Next
 
-- [getting-started.md](getting-started.md) — the tool tour: lint, promote, deprecate.
-- [worked-example.md](worked-example.md) — compilation over retrieval, shown across three writes.
-- [architecture.md](architecture.md) — Layer 4 (Curation) and why it is advisory.
+- [Inspect a document's history](getting-started.md#6-check-the-history).
+- [Trace the two reports in Berlin Bureau](../examples/berlin-bureau/README.md).
+- [Review a vault as an operator](operator-workflows.md).

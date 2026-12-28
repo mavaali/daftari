@@ -1,8 +1,17 @@
 ---
 title: "AMBER SIGNAL"
-owner: "case officer CARTOGRAPHER"
+domain: accumulation
+collection: operations
+status: draft
+confidence: medium
 created: 1971-04-13
 updated: 1971-04-20
+updated_by: human:analyst
+provenance: synthesized
+sources:
+  - directives/amber-exfil-go.md
+  - field-reports/fr-027-station-chief-amber-hold.md
+owner: "case officer CARTOGRAPHER"
 curation: working
 triggered_by: "Station Chief cable 1971-04-13 — plan exfiltration of defector AMBER pending bona-fides confirmation"
 ---

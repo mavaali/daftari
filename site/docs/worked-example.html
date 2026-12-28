@@ -1,0 +1,206 @@
+<!doctype html>
+<!-- Generated from docs/worked-example.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What should we budget for Helios? · Daftari</title>
+  <meta name="description" content="A billing unit is easy to look up. A forecast needs evidence about the workload. Follow one saved answer across three writes, then inspect what a new agent can actually recover.">
+  <link rel="canonical" href="https://daftari.dev/docs/worked-example.html">
+  <meta property="og:title" content="What should we budget for Helios? · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html" aria-current="page">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Start here
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/worked-example.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="what-should-we-budget-for-helios">What should we budget for Helios?</h1>
+<p>A billing unit is easy to look up. A forecast needs evidence about the
+workload. Follow one saved answer across three writes, then inspect what a
+new agent can actually recover.</p>
+<p>Start with the <a href="getting-started.html#1-create-a-practice-vault">practice vault</a>
+and a connected MCP client with the practice <code>admin</code> role. Use a fresh
+<code>pricing/helios-forecast.md</code> path. The figures below are fictional observations
+supplied for this exercise. They are <strong>not</strong> in the starter vault.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · When New evidence Defensible conclusion"><table>
+<thead>
+<tr>
+<th>When</th>
+<th>New evidence</th>
+<th>Defensible conclusion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before the exercise</td>
+<td>Helios charges compute credits at tier-specific rates.</td>
+<td>We know the unit.</td>
+</tr>
+<tr>
+<td>First run</td>
+<td>Four weekly readings of 10, 10, 10 and 90 credits.</td>
+<td>This run used 120 credits. One week accounts for 75%.</td>
+</tr>
+<tr>
+<td>Repeat run</td>
+<td>Four weekly readings of 10, 10, 10 and 30 credits.</td>
+<td>This run used 60. The two totals differ by a factor of two.</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>A human checks both sums and the wording.</td>
+<td>Publish the observed range. Leave next month's bill open.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="before-writing-read-the-source">Before writing, read the source</h2>
+<p>Ask your agent to check <code>pricing/helios-consumption-pricing.md</code> and look for
+existing forecasts. If an earlier exercise already created the target file,
+read it first or use a fresh practice vault. A write at the same path updates
+the existing document.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_read</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-consumption-pricing.md"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>The <strong>Questions Raised</strong> section asks how predictable spending is for spiky
+workloads. There is no rate table or usage history in the note.</p>
+<h2 id="write-1-save-the-first-observation">Write 1. Save the first observation</h2>
+<p>Ask the agent to save the readings alongside the calculation. This gives the
+next reader something to check even after the conversation disappears.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_write</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:planner"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"frontmatter"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">"title"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Helios forecast evidence"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"domain"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"accumulation"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"collection"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"status"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"draft"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"confidence"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"low"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"created"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2026-05-17"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"provenance"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"synthesized"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"sources"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"pricing/helios-consumption-pricing.md"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"questions_raised"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"Will the spike repeat?"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"ttl_days"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">45</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"body"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"# Helios forecast evidence\n\n[Pricing model](helios-consumption-pricing.md)\n\nPractice trace A, supplied by the planner. Weekly credits were 10, 10, 10 and 90. Total 120 credits. The last week accounted for 75% of usage.\n\nOne run cannot tell us whether this spike will repeat.\n"</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Check for <code>action: create</code> and <code>status: draft</code>. The source link explains
+the unit. The inline trace explains the total. Keeping those claims separate
+prevents the pricing document from becoming a citation for invented usage.</p>
+<h2 id="write-2-revise-the-answer">Write 2. Revise the answer</h2>
+<p>Start a fresh conversation and ask the agent to read the draft. Give it the
+second four-week trace. What still holds from the first run?</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_read</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Keep trace A in the body. The second run covers a different period, so
+both observations can be true. The new finding is how much the spike varies.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_write</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:reviewer"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"frontmatter"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">"title"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Helios forecast evidence"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"domain"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"accumulation"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"collection"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"status"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"draft"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"confidence"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"medium"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"created"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2026-05-17"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"provenance"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"synthesized"</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"sources"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"pricing/helios-consumption-pricing.md"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"questions_answered"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"What did the two runs consume?"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"questions_raised"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">"Which usage pattern will repeat next month?"</span><span class="hljs-punctuation">,</span> <span class="hljs-string">"Which rates apply?"</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">"ttl_days"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">45</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"body"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"# Helios forecast evidence\n\n[Pricing model](helios-consumption-pricing.md)\n\nPractice trace A, supplied by the planner. Weekly credits were 10, 10, 10 and 90. Total 120 credits. The last week accounted for 75% of usage.\n\nPractice trace B, supplied by the reviewer. Weekly credits were 10, 10, 10 and 30. Total 60 credits.\n\nWe observed 60 to 120 credits per four-week run. The first three weeks matched. All 60 credits of variation came from week four. We still need a workload plan and tier rates to forecast next month's bill.\n"</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Look for <code>action: update</code>. Both traces are still in the file. The
+<code>confidence</code> change applies to the narrower claim about the observations.
+In a shared vault, pass the latest read's <code>version</code> as <code>base_version</code> on
+an update so a concurrent edit prompts a fresh read.</p>
+<h2 id="write-3-promote-the-finding">Write 3. Promote the finding</h2>
+<p>Verify the arithmetic and the source link. The observed interval is useful for
+planning. It is neither a guaranteed bound nor a dollar estimate. Once you
+approve that distinction, promote the draft.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_promote</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"agent"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"agent:reviewer"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>The status changes from <code>draft</code> to <code>canonical</code>. The confidence remains
+<code>medium</code>. Promotion records a judgment about the note. It cannot fill in a
+missing price.</p>
+<h2 id="the-fourth-read">The fourth read</h2>
+<p>In a new conversation ask this.</p>
+<blockquote>
+<p>What should we budget for Helios? Show the two measurements and the
+missing inputs. Which document did you use, and who revised it?</p>
+</blockquote>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_read</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"path"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_provenance</span>
+<span class="hljs-punctuation">{</span> <span class="hljs-attr">"filePath"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"pricing/helios-forecast.md"</span> <span class="hljs-punctuation">}</span>
+</code></pre>
+<p>A useful answer cites the file, reports 60 and 120 credits over equal
+four-week periods, and asks for the workload plan and tier rates. The history
+should contain <code>create</code>, <code>update</code> and <code>promote</code>. The two <code>agent</code> values label
+the exercises. Both calls still run as the connected principal, <code>me</code>.</p>
+<p>If the reports had described the <strong>same</strong> run with incompatible totals,
+averaging them would conceal the problem. <a href="berlin-bureau.html">Try that decision in Berlin
+Bureau</a>, or <a href="curation-workflow.html#3-resolve-tensions">review a tension in your
+own vault</a>.</p>
+    <div class="read-next"><a class="text-link" href="../docs/walkthroughs.html">Next · Videos and transcripts</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#before-writing-read-the-source">Before writing, read the source</a><a href="#write-1-save-the-first-observation">Write 1. Save the first observation</a><a href="#write-2-revise-the-answer">Write 2. Revise the answer</a><a href="#write-3-promote-the-finding">Write 3. Promote the finding</a><a href="#the-fourth-read">The fourth read</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

@@ -1,0 +1,182 @@
+<!doctype html>
+<!-- Generated from examples/berlin-bureau-game/README.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Play Berlin Bureau · Daftari</title>
+  <meta name="description" content="A courier is waiting for your decision. Two witnesses give different locations. Which account can you back up with independent evidence?">
+  <link rel="canonical" href="https://daftari.dev/docs/berlin-game.html">
+  <meta property="og:title" content="Play Berlin Bureau · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/berlin.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html" aria-current="page">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Start here
+      <a href="https://github.com/mavaali/daftari/blob/main/examples/berlin-bureau-game/README.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="play-berlin-bureau">Play Berlin Bureau</h1>
+<p>A courier is waiting for your decision. Two witnesses give different
+locations. Which account can you back up with independent evidence?</p>
+<p><a href="../berlin.html">Try the four-file briefing in your browser</a>
+if you have a minute. The two longer games here use separate vaults, real
+Daftari tools and a game master who scores your reasoning.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Choose a case Your assignment What to hand in"><table>
+<thead>
+<tr>
+<th>Choose a case</th>
+<th>Your assignment</th>
+<th>What to hand in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>00 · The Dead Drop</td>
+<td>Pick tonight’s drop site from three possibilities.</td>
+<td>A site, two independent observations and an explanation for the conflicting report.</td>
+</tr>
+<tr>
+<td>01 · Hollow King</td>
+<td>Find the penetration at Berlin Station.</td>
+<td>Who, how and what was compromised. Cite the reports behind each conclusion.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bring-a-case-to-your-client">Bring a case to your client</h2>
+<p>From the root of a <a href="https://github.com/mavaali/daftari">Daftari checkout</a>, use
+Node.js 20.9 or newer and npm. Install and build once.</p>
+<pre><code class="hljs language-bash">npm ci
+npm run build
+</code></pre>
+<p>Choose <strong>one</strong> command. For a first investigation, play The Dead Drop.</p>
+<pre><code class="hljs language-bash">node examples/berlin-bureau-game/cases/case-00-vault/seed.mjs
+</code></pre>
+<p>For the longer investigation, play Hollow King.</p>
+<pre><code class="hljs language-bash">node examples/berlin-bureau-game/cases/case-01-vault/seed.mjs
+</code></pre>
+<p>The seed prints a temporary vault path, the document count, one unresolved
+tension and an MCP configuration. Expect <strong>3 documents</strong> for The Dead Drop
+and <strong>26</strong> for Hollow King. Save the printed path. For a persistent copy,
+pass a new or empty directory as the last argument. Never use your personal
+vault for a game.</p>
+<ul>
+<li><strong>Claude Desktop</strong> — merge the printed <code>berlin-game</code> entry into
+<code>mcpServers</code> in your <a href="getting-started.html#claude-desktop">client configuration</a>.</li>
+<li><strong>Codex</strong> — add the following table to <code>~/.codex/config.toml</code>. Use the
+absolute command and paths from your seed output.</li>
+</ul>
+<pre><code class="hljs language-toml"><span class="hljs-section">[mcp_servers.berlin-game]</span>
+<span class="hljs-attr">command</span> = <span class="hljs-string">"/absolute/path/to/node"</span>
+<span class="hljs-attr">args</span> = [<span class="hljs-string">"/absolute/path/to/daftari/dist/cli.js"</span>, <span class="hljs-string">"--vault"</span>, <span class="hljs-string">"/absolute/path/to/seeded-case"</span>, <span class="hljs-string">"--user"</span>, <span class="hljs-string">"player"</span>, <span class="hljs-string">"--role"</span>, <span class="hljs-string">"player"</span>]
+</code></pre>
+<p>Restart the client. Let it launch the server. The <code>player</code> role reads the
+case and writes notes in <code>_notes</code>. The seeded case uses the same name
+for both games, so replace the server entry when switching cases.</p>
+<h2 id="start-the-investigation">Start the investigation</h2>
+<p>Give the game master access to <a href="https://github.com/mavaali/daftari/blob/main/examples/berlin-bureau-game/gm-skill.md">the GM instructions</a> and the
+matching key in the checkout. The player only needs the seeded folder.
+For a solo session, a local agent with access to the checkout and the
+<code>berlin-game</code> server can host the game. Start a fresh conversation and
+send the prompt for your case.</p>
+<p><strong>The Dead Drop</strong></p>
+<blockquote>
+<p>Run Case 00 from examples/berlin-bureau-game. Use gm-skill.md for the
+rules of play. Brief me on the drop site decision. Skip the Hollow King
+briefing. Let me investigate the three reports using the berlin-game
+tools. Use cases/case-00-solution.key.yaml privately to score my final
+decision. Don't give hints from the key.</p>
+</blockquote>
+<p><strong>Hollow King</strong></p>
+<blockquote>
+<p>Run Case 01 from examples/berlin-bureau-game using gm-skill.md. Brief
+me as the duty analyst. Let me investigate using the berlin-game tools.
+Use cases/case-01-solution.key.yaml privately for scoring. Keep your
+conclusions to yourself until I submit my answer.</p>
+</blockquote>
+<p>Start by checking the live disagreement. Ask your agent to run the call
+below and read both paths. If you see an unrelated issue, check that your
+client opened the right vault with <code>--role player</code>.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// vault_tension_triage</span>
+<span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>
+</code></pre>
+<p>Try asking, “Which reports mention this source? Show me each observation,
+its date and its grade. I'll decide what they mean.” Use <code>vault_search</code>
+to find candidates and <code>vault_read</code> to check the complete reports. Keep
+track of who saw something first and who merely repeated it.</p>
+<p>When you commit, name the decision, cite the evidence and say what
+remains uncertain. Ask the GM which action changed your score. To replay,
+seed a fresh directory, update the client path and restart the client.</p>
+<h2 id="host-or-write-a-case">Host or write a case</h2>
+<p>The <a href="https://github.com/mavaali/daftari/blob/main/examples/berlin-bureau-game/app/README.md">web app</a> also runs Hollow King using a copy of the
+evidence in the GM prompt. The local game above uses a live MCP server.</p>
+<p>The author pack includes worked answers. Keep it outside the player vault.
+The local seed copies selected case collections, fills in required filing
+metadata and records the initial tension. <code>confidence</code> defaults to <code>medium</code>
+when absent. Check <code>raw.source_reliability</code> for each original grade.
+The opening disagreement already exists. <code>vault_tension_log</code> would add a
+new entry.</p>
+<ol>
+<li>Follow the <a href="https://github.com/mavaali/daftari/blob/main/examples/berlin-bureau-game/framework.md">case framework</a> to write the ground truth,
+clues and scoring rubric. Keep the solution key in the parent directory.</li>
+<li>From <code>examples/berlin-bureau-game/</code>, run
+<code>uv run --with pyyaml python case_lint.py cases/case-00-dead-drop.case.yaml</code>
+or substitute your case file.</li>
+<li>Read the player copy. Remove commentary that explains the answer or
+announces which reports share a source. The linter checks structure.
+It cannot catch prose that gives the puzzle away.</li>
+<li>Playtest twice. Compare a snap judgment with a decision backed by
+independent evidence. Check that the scoring key rewards the difference.</li>
+</ol>
+    <div class="read-next"><a class="text-link" href="../docs/adoption.html">Next · Bring existing notes</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#bring-a-case-to-your-client">Bring a case to your client</a><a href="#start-the-investigation">Start the investigation</a><a href="#host-or-write-a-case">Host or write a case</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

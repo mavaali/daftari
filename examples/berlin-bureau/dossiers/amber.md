@@ -1,7 +1,13 @@
 ---
 title: "AMBER — Defector Subject File"
+domain: accumulation
+collection: dossiers
+status: draft
+confidence: low
 created: 1971-04-10
 updated: 1971-04-20
+updated_by: human:analyst
+provenance: synthesized
 curation: working
 triggered_by: "Station Chief cable 1971-04-11 — assess AMBER defection bona fides"
 ---
@@ -10,7 +16,7 @@ triggered_by: "Station Chief cable 1971-04-11 — assess AMBER defection bona fi
 
 - Cryptonym AMBER: an East German official who approached the Bureau in April 1971 claiming to defect.
 - Identity protected under need-to-know; file refers only to the cryptonym.
-- Primary source contact: [[nightingale]] (informant, East Berlin safe house).
+- Primary source contact: [[assets/nightingale]] (informant, East Berlin safe house).
 - Secondary report via [[magpie]] contradicts the bona-fides assessment — see [[amber-genuine-vs-dangle]].
 - Exfiltration planning authorized under operation [[amber-signal]].
 - Bona-fides assessment remains at working curation pending resolution of the tension.

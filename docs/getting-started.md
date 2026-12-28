@@ -1,55 +1,62 @@
-# Getting Started
+# Your first answer with Daftari
 
-This walkthrough takes you from an empty directory to a working, agent-curated
-vault: scaffold it, write a document, search, lint, promote a draft, and
-deprecate something stale. Every example here uses fictional content.
+How does Helios bill us? Can we predict next month's spend?
 
-## 1. Scaffold a vault
+A fresh vault contains enough evidence for one answer. In the next five minutes,
+you'll find the source, check the unanswered question, and give a second agent
+something useful to read.
+
+[Watch the 46-second walkthrough](../site/media/helios.mp4) ·
+[Read the transcript](walkthroughs.md#your-first-vault) ·
+[Try Berlin Bureau without installing](https://daftari.dev/berlin.html)
+
+## 1. Create a practice vault
+
+You'll need Node.js 20.9 or newer, npm with `npx`, and Git. Run this in a
+terminal from a directory where you want to keep the practice files.
 
 ```bash
 npx daftari --init ./my-vault
 ```
 
-`--init` creates:
+Use a new or empty folder. Already have notes? Start with
+[adopting a vault](adoption.md) instead. First use can take longer while npm
+installs the package and the local embedding model downloads.
 
-```
+Look for **3 markdown documents** in the output. Copy the absolute path after
+`Scaffolded a new Daftari vault at`. Open that folder in any text editor.
+
+```text
 my-vault/
-  .daftari/
-    config.yaml          # RBAC roles and per-collection permissions
-    index.db             # SQLite search index (rebuildable, git-ignored)
-  competitive-intel/     # sample collection
-  pricing/               # sample collection
-  moonshot/              # sample collection
-  _drafts/               # staging area for in-progress documents
-  .gitignore
+  pricing/helios-consumption-pricing.md
+  competitive-intel/aurora-pipelines-overview.md
+  moonshot/zero-config-ingestion.md
+  _drafts/
+  .daftari/config.yaml
+  .daftari/index.db
 ```
 
-It also writes three example documents, makes the vault a git repository, and
-creates an initial commit. The collection names are structural — rename them to
-match your own work. Run `--init` with no path and it defaults to
-`./daftari-vault`.
+The three products are fictional. The Markdown files hold the knowledge.
+Daftari initializes a local Git history and builds a disposable SQLite search
+index. Running `--init` without a path uses `./daftari-vault`.
 
-## 2. Start the server
+## 2. Connect one client
 
-```bash
-npx daftari --vault ./my-vault --user me --role admin
-```
+Choose one setup below. Replace `/absolute/path/to/my-vault` with the path
+from step 1. Let the client launch Daftari over standard input and output
+(stdio). Running a second stdio server can interrupt the first.
 
-The server speaks the Model Context Protocol over stdio. The `--role` must name
-a role in `.daftari/config.yaml`; the scaffolded config ships with `analyst`,
-`researcher`, and `admin`. With no `--role`, the server runs as a deny-all
-guest and every tool is denied.
+These examples give you the `admin` role **in the practice vault** so you
+can try promotion. For a shared vault, use a role with just the permissions
+you need. The [access guide](deployment.md#configure-roles) explains why.
 
-To rebuild the search index without starting the server:
+### Claude Desktop
 
-```bash
-npx daftari --vault ./my-vault --reindex
-```
-
-## 3. Connect from Claude Desktop
-
-Add Daftari to your `claude_desktop_config.json` (on macOS:
-`~/Library/Application Support/Claude/claude_desktop_config.json`):
+Open [Claude Desktop's configuration](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
+On macOS the file is `~/Library/Application Support/Claude/claude_desktop_config.json`.
+On Windows use `%APPDATA%\Claude\claude_desktop_config.json`. Merge the
+`daftari` entry into any existing `mcpServers` object. Escape Windows
+backslashes in JSON, for example `C:\\Users\\me\\my-vault`.
 
 ```json
 {
@@ -57,175 +64,187 @@ Add Daftari to your `claude_desktop_config.json` (on macOS:
     "daftari": {
       "command": "npx",
       "args": [
-        "-y",
-        "daftari@latest",
-        "--vault",
-        "/absolute/path/to/my-vault",
-        "--user",
-        "me",
-        "--role",
-        "admin"
+        "-y", "daftari@latest", "--vault", "/absolute/path/to/my-vault",
+        "--user", "me", "--role", "admin"
       ]
     }
   }
 }
 ```
 
-Use an absolute vault path. Restart Claude Desktop and Daftari's advertised
-`vault_*` tools appear. The exact set depends on the `tools.tier` configured for
-the vault; MCP clients receive current names and schemas from `tools/list`.
-The rest of this walkthrough describes those tool calls—an agent makes them
-for you, but they map one-to-one to what you would ask for.
+### Codex
 
-## 4. Write your first document
+Add this server to [Codex's MCP configuration](https://developers.openai.com/codex/mcp/)
+in `~/.codex/config.toml`. If the table already exists, edit it in place.
 
-`vault_write` creates a document. Supply the full frontmatter and the markdown
-body; the server stamps `updated` / `updated_by`, builds the index entry, and
-auto-commits to git.
+```toml
+[mcp_servers.daftari]
+command = "npx"
+args = [
+  "-y", "daftari@latest", "--vault", "/absolute/path/to/my-vault",
+  "--user", "me", "--role", "admin"
+]
+```
+
+### Check the connection
+
+Restart the client. Look for `vault_search` and `vault_read` in its tool list.
+A separate [plugin install](agent-plugin.md) can start with an empty vault.
+Use the folder created in step 1 for this exercise.
+
+## 3. Find the answer and the gap
+
+Ask your agent this question.
+
+> Search my Daftari vault for Helios. Read the pricing note and cite its path.
+> How are we billed? Can we forecast next month's spend for a spiky workload?
+> Tell me what the note leaves open.
+
+Your agent should make the following two MCP calls. The first line of each
+block names the tool. The JSON below it is the input. These are **not shell
+commands**.
+
+```jsonc
+// vault_search
+{ "query": "Helios" }
+```
+
+```jsonc
+// vault_read
+{ "path": "pricing/helios-consumption-pricing.md" }
+```
+
+Search rank can change as the vault grows. A retired note can rank first.
+Check the path and status, then open the same file in your editor.
+
+### Inspect the pricing note
+
+You can check the two questions before installing Daftari. Here’s the
+Markdown body of `pricing/helios-consumption-pricing.md` from a new vault.
+
+```markdown
+# Helios Consumption Pricing (Compute Credit Model)
+
+Helios is a fictional platform used here as an example. It bills in compute
+credits — a normalized compute-hour unit whose rate varies by workload tier.
+
+## Questions Answered
+- What is the unit of consumption billing?
+
+## Questions Raised
+- How predictable is monthly spend for spiky, agent-driven workloads?
+```
+
+The YAML above this text records the note’s status, confidence and
+review interval. Compare the agent’s answer with those fields and the body.
+
+| Check | What the file supports |
+| --- | --- |
+| Billing unit | Helios bills in compute credits. The rate varies by workload tier. |
+| Standing | The pricing note is `canonical` with `high` confidence and a 45-day review interval. |
+| Forecast | **Still open.** The note asks about spiky workloads under “Questions Raised”. It gives no monthly estimate. |
+
+A confident description of the billing unit is compatible with an unanswered
+forecast. A dollar amount here would be invented.
+
+## 4. Save a draft
+
+Give the next reader a short billing note that points back to the evidence.
+
+> Write a low-confidence draft at pricing/helios-billing-check.md. Explain
+> the billing unit, cite the source file, and leave the forecast open.
 
 ```jsonc
 // vault_write
 {
-  "path": "competitive-intel/northwind-overview.md",
-  "agent": "agent:claude-code",
+  "path": "pricing/helios-billing-check.md",
+  "agent": "agent:practice",
   "frontmatter": {
-    "title": "Northwind — Positioning Overview",
+    "title": "Helios billing check",
     "domain": "accumulation",
-    "collection": "competitive-intel",
+    "collection": "pricing",
     "status": "draft",
     "confidence": "low",
     "created": "2026-05-17",
-    "provenance": "direct",
-    "tags": ["northwind", "competitive"]
+    "provenance": "synthesized",
+    "sources": ["pricing/helios-consumption-pricing.md"],
+    "questions_answered": ["How does Helios bill us?"],
+    "questions_raised": ["What usage should we budget for next month?"]
   },
-  "body": "# Northwind — Positioning Overview\n\nNorthwind pitches a single idea: data never leaves the customer's trust boundary.\n\n## Questions Answered\n- What is Northwind's core message?\n\n## Questions Raised\n- Does the boundary story hold for cross-cloud analytics?\n"
+  "body": "# Helios billing check\n\n[Helios pricing](helios-consumption-pricing.md) bills in compute credits at a rate that varies by workload tier. We still need a workload trace to forecast usage.\n"
 }
 ```
 
-The document lands as a `draft`. New knowledge starts as a draft and earns
-canonical status later (step 7).
+The date belongs to the fictional example. For your own work use the actual
+creation date. Daftari stamps `updated` and `updated_by`. Check the new file
+on disk, the validation report and the write result's `committed` and
+`indexUpdated` fields. A missing commit or index update needs attention even
+when the file is present.
 
-## 5. Search the vault
+## 5. Review, promote and retire
 
-`vault_search` runs a hybrid BM25 + vector query:
-
-```jsonc
-// vault_search
-{ "query": "trust boundary data governance" }
-```
-
-It returns ranked hits with snippets and per-ranker scores. `vault_search_related`
-takes a document path instead of a query and surfaces thematically adjacent
-documents — useful before writing, to find what the vault already knows.
-
-To filter custom frontmatter, first declare the field under `schema_extensions`
-and opt it into `indexed_fields` in `.daftari/config.yaml`:
-
-```yaml
-schema_extensions:
-  priority:
-    type: number
-  due_date:
-    type: date
-indexed_fields: [priority, due_date]
-```
-
-Then constrain a text query, or omit `query` for a filter-only lookup:
-
-```jsonc
-// vault_search
-{
-  "query": "northwind launch",
-  "filters": [
-    { "field": "priority", "op": "gte", "value": 2 },
-    { "field": "due_date", "op": "lte", "value": "2026-09-30" }
-  ]
-}
-```
-
-All predicates are ANDed, and a document missing a filtered field does not
-match. See [Schema extensions](schema-extensions.md#structured-search-with-indexed_fields)
-for the supported types, operators, caps, filter-only ordering, and federation
-rules.
-
-## 6. Lint the vault
-
-`vault_lint` runs advisory curation checks across the whole vault:
+Run the linter. It reports issues across the vault, so a finding may concern
+another file. The default report summarizes each check. Page through the findings
+with `limit` and `offset`. For just one check, pass `{ "filter": "oldDrafts" }`.
 
 ```jsonc
 // vault_lint
 {}
 ```
 
-It reports—never fixes—problems such as:
-
-- **staleFiles** — past their `ttl_days` and overdue for review
-- **orphanFiles** — no inbound links or `sources` citations from any other document
-- **oldDrafts** — drafts that have sat unpromoted too long
-- **stagnantLowConfidence** — low-confidence documents that have not improved
-- **retiredStillLinked** — retired sources still cited by canonical documents
-- **unansweredQuestions** — open questions no document answers
-
-The full report also covers structural, grounding, validity, edge, and
-cross-domain problems as those features apply to the vault.
-
-The default result is a summary: the count per check and its first few
-findings. Pass `{ "filter": "oldDrafts" }` to restrict the report to one check,
-with `limit` and `offset` to page through it.
-
-## 7. Promote a draft to canonical
-
-Once a draft is complete and trustworthy, `vault_promote` raises it to
-`canonical`:
+Read the draft and its source side by side. The billing sentence is supported.
+The budget question remains open. In this practice vault, promote **only the
+note you just checked**.
 
 ```jsonc
 // vault_promote
-{ "path": "competitive-intel/northwind-overview.md", "agent": "agent:claude-code" }
+{ "path": "pricing/helios-billing-check.md", "agent": "agent:practice" }
 ```
 
-Promotion **refuses** unless the document is currently a draft and its
-frontmatter is complete. Only roles with `promote: true` may call it. This is
-the gate between "an agent wrote something" and "the vault vouches for it".
-The same grant guards every other route to `canonical`: a `vault_write` or
-`vault_merge` that would leave a document `canonical` when it was not before
-is refused for a role without `promote`, and so is ratifying a staged write or
-merge that would.
+Promotion requires a draft with valid frontmatter, explicit confidence and
+a role with `promote: true`. The note becomes `canonical`. Its confidence
+stays `low` until someone changes it separately. The same grant covers
+changes into and out of canonical status through writes, merges and other
+lifecycle tools. For a ratified action, the ratifier needs the grant.
 
-## 8. Deprecate what is no longer true
-
-When a document is superseded or simply wrong, `vault_deprecate` retires it. A
-reason is required; `superseded_by` is optional:
+Now retire the practice note. There is no successor, so omit `superseded_by`.
+The original pricing file stays untouched.
 
 ```jsonc
 // vault_deprecate
 {
-  "path": "pricing/cirrus-capacity-tiers.md",
-  "reason": "Replaced by the 2026 capacity refresh",
-  "superseded_by": "pricing/cirrus-capacity-tiers-2026.md",
-  "agent": "agent:claude-code"
+  "path": "pricing/helios-billing-check.md",
+  "reason": "Practice exercise finished. Use the original Helios pricing note.",
+  "agent": "agent:practice"
 }
 ```
 
-A deprecated document is kept — git history and provenance stay intact — but it
-is flagged so no agent treats it as current.
-
-## 9. Inspect provenance
-
-`vault_provenance` returns a document's full write history — every create,
-update, append, promote, and deprecate:
+## 6. Check the history
 
 ```jsonc
 // vault_provenance
-{ "filePath": "competitive-intel/northwind-overview.md" }
+{ "filePath": "pricing/helios-billing-check.md" }
 ```
 
-That is the full loop: **write → search → lint → promote → deprecate**, with
-git and the provenance log recording every step. The vault now knows more than
-it did, and it knows *how* it came to know it.
+Look for a creation, promotion and deprecation on the **same path**. The
+retired file is still readable. The provenance entries show how it got there.
+
+## If the result looks wrong
+
+| Symptom | Check |
+| --- | --- |
+| No Helios results | Open the path from step 1. Confirm the pricing file exists and that the client points to the same folder. |
+| The server waits silently in a terminal | A stdio server waits for an MCP client. Stop the manual process and let the configured client launch it. |
+| A tool is missing | Check the vault's `tools.tier` and any exclusions. The full walkthrough needs `standard` or `full`. |
+| Access denied | Check the role spelling and collection grants. Omitted `--role` uses the stdio `default_role`, which is `admin` in a new practice vault. An unknown role or no configured fallback gives guest access with no permissions. |
+| The index is out of date | Close the client first. Rebuild with the command below, then reconnect. |
+
+```bash
+npx daftari --vault ./my-vault --reindex
+```
 
 ## Next
 
-- [architecture.md](architecture.md) — how the layers fit together.
-- [curation-workflow.md](curation-workflow.md) — the reference loop for acting on `vault_lint` output.
-- [file-format.md](file-format.md) — the complete frontmatter reference.
-- [schema-extensions.md](schema-extensions.md) — typed custom fields and opt-in filtering.
+- [Work through an actual forecast](worked-example.md) with two new observations.
+- [Read two conflicting reports](../examples/berlin-bureau/README.md) and decide which conclusion you can defend.
+- [Act on a lint finding](curation-workflow.md) or [search custom fields](schema-extensions.md#structured-search-with-indexed_fields).

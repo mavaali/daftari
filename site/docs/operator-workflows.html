@@ -1,0 +1,412 @@
+<!doctype html>
+<!-- Generated from docs/operator-workflows.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operator workflows · Daftari</title>
+  <meta name="description" content="Daftari&#x27;s MCP tools handle the document loop. The CLI gives an operator the cross-document views needed to decide what deserves attention: stale beliefs, open tensions, missing evidenc">
+  <link rel="canonical" href="https://daftari.dev/docs/operator-workflows.html">
+  <meta property="og:title" content="Operator workflows · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html" aria-current="page">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Run a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/operator-workflows.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="operator-workflows">Operator workflows</h1>
+<p>Daftari's MCP tools handle the document loop. The CLI gives an operator the
+cross-document views needed to decide what deserves attention: stale beliefs,
+open tensions, missing evidence, historical blast radius, and the health of the
+curation process itself.</p>
+<p>All workflows in this guide preserve the core boundary: reports may rank,
+summarize, and propose; they do not silently edit the documents under review.</p>
+<h2 id="choose-a-workflow">Choose a workflow</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Need Command or tool Result"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Command or tool</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>See the vault's epistemic state in a browser</td>
+<td><code>daftari view</code></td>
+<td>Read-only dashboard, document pages, graph, and search</td>
+</tr>
+<tr>
+<td>Build the nightly review queue</td>
+<td><code>daftari sleep</code></td>
+<td>Wake queue, Morning Report, and run-ledger entry</td>
+</tr>
+<tr>
+<td>Decide open contradictions</td>
+<td><code>daftari court</code></td>
+<td>Ranked docket, case briefs, and recorded rulings</td>
+</tr>
+<tr>
+<td>Ask the owner what the vault cannot infer</td>
+<td><code>daftari interview</code></td>
+<td>Verbatim source transcript tied to the prompting gaps</td>
+</tr>
+<tr>
+<td>Reconstruct a past belief state</td>
+<td><code>daftari asof</code></td>
+<td>Historical state, drift, or counterfactual blast report</td>
+</tr>
+<tr>
+<td>Inspect contributor track records</td>
+<td><code>vault_witness</code></td>
+<td>Advisory, deterministic principal-level ledger</td>
+</tr>
+<tr>
+<td>Measure human review burden</td>
+<td><code>daftari review-stats</code></td>
+<td>Decisions by human/agent, time to decision, tension backlog by week</td>
+</tr>
+<tr>
+<td>Check documentation coherence</td>
+<td><code>daftari audit</code></td>
+<td>Broken references and direct/transitive staleness</td>
+</tr>
+<tr>
+<td>Package evidence for another system</td>
+<td><code>vault_receipt</code> or <code>daftari attest</code></td>
+<td>Recomputable receipt or signed attestation bundle</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="view-the-vault">View the vault</h2>
+<p><code>daftari view</code> serves a read-only portal over the vault on loopback:</p>
+<pre><code class="hljs language-bash">daftari view --vault ./my-vault
+</code></pre>
+<p>Open <code>http://127.0.0.1:8788</code>. The portal provides:</p>
+<ul>
+<li>A dashboard with freshness, open-tension, ratification-queue, and recent
+sleep-run summaries.</li>
+<li>Document pages with standing, confidence, decay, contested state, backlinks,
+and sanitized markdown.</li>
+<li>An interactive knowledge graph whose edges distinguish sources, links,
+derivation, and contestation.</li>
+<li>Search across the hybrid index.</li>
+</ul>
+<p>The viewer binds to loopback and exposes only GET routes: an inspection
+surface, never an alternate write path.</p>
+<h2 id="build-the-nightly-review-queue">Build the nightly review queue</h2>
+<p><code>daftari sleep</code> is deterministic, LLM-free, and write-free with respect to
+vault documents:</p>
+<pre><code class="hljs language-bash">daftari <span class="hljs-built_in">sleep</span> --vault ./my-vault \
+  --output .daftari/morning-report.md
+</code></pre>
+<p>A scheduler can run it on a cadence:</p>
+<pre><code class="language-cron">0 3 * * * cd /path/to/vault &#x26;&#x26; npx daftari sleep --output .daftari/morning-report.md
+</code></pre>
+<p>The pass:</p>
+<ol>
+<li>Expires staged actions whose approval window ended.</li>
+<li>Scores document decay and checks validity windows.</li>
+<li>Detects retracted or vanished declared and compiled grounding.</li>
+<li>Writes canonical accumulation documents needing review to
+<code>.daftari/wake-queue.jsonl</code>, ranked by blast radius. Any live accumulation
+document whose grounding is at risk is woken too, drafts included, except
+a non-canonical document whose only risk is a contested source (see
+"Grounding at risk" below).</li>
+<li>Produces a Morning Report covering tensions, pending ratification, and
+rubber-stamp signals.</li>
+</ol>
+<p>For a deleted vault source, the report distinguishes a path recoverable from
+Git history from one absent in available history. Generative documents are
+counted when stale but do not enter the wake queue: their decay is expected.</p>
+<p>Each completed pass appends a content-light summary to the self-pruning run
+ledger. Inspect it with:</p>
+<pre><code class="hljs language-bash">daftari runs list --vault ./my-vault
+daftari runs show &#x3C;run-id> --vault ./my-vault
+</code></pre>
+<p>The wake queue is work for an external agent or operator: re-check the sources,
+stage a correction, and route the change through the normal approval path.</p>
+<h2 id="decide-contradictions-in-tension-court">Decide contradictions in Tension Court</h2>
+<p><code>daftari court</code> turns open tensions into case briefs. The default docket ranks
+stale cases first and then considers downstream blast radius:</p>
+<pre><code class="hljs language-bash">daftari court --vault ./my-vault
+daftari court --tension tension-abc123 --vault ./my-vault
+</code></pre>
+<p>Each brief includes both claims, current document state, downstream stakes,
+cluster membership, and relevant precedents. Precedent retrieval is
+deterministic: shared document, then collection pair, then tension kind.</p>
+<p>For a deliberately unranked, cluster-grouped view, use the triage card:</p>
+<pre><code class="hljs language-bash">daftari court --triage --vault ./my-vault
+</code></pre>
+<p>The same view is available to MCP clients through <code>vault_tension_triage</code>.
+Criticality, provenance, and author identity remain visible so the reviewer can
+judge trust without opening every document.</p>
+<p>Record a ruling with a rationale:</p>
+<pre><code class="hljs language-bash">daftari court rule tension-abc123 \
+  --vault ./my-vault \
+  --kind corrected \
+  --rationale <span class="hljs-string">"Vendor pricing page confirmed the entry tier on 2026-07-10."</span>
+</code></pre>
+<p>A ruling closes the tension through the same path as
+<code>vault_tension_resolve</code>. It does not edit either disputed document. Correcting
+or superseding the documents remains a separate, attributable action.</p>
+<h2 id="interview-the-principal">Interview the principal</h2>
+<p>Some gaps cannot be inferred from the corpus. <code>daftari interview</code> assembles a
+question sheet from:</p>
+<ul>
+<li>open tensions, contested and long-carried first;</li>
+<li>canonical accumulation documents past their TTL; and</li>
+<li><code>questions_raised</code> entries that no document answers.</li>
+</ul>
+<p>Generate the sheet or conduct the interview:</p>
+<pre><code class="hljs language-bash">daftari interview --vault ./my-vault
+daftari interview ask --vault ./my-vault
+</code></pre>
+<p>Answers are recorded verbatim in an <code>interviews/</code> document with <code>tier: source</code>,
+<code>provenance: direct</code>, immutable body text, and source links back to the gaps
+that prompted each question. Empty input skips a question; <code>q</code> ends the
+session.</p>
+<p>The transcript is evidence, not a ruling. Use it as a cited source in a later
+court decision or re-verified document update.</p>
+<h2 id="reconstruct-past-belief-with-asof">Reconstruct past belief with <code>asof</code></h2>
+<p>Daftari uses Git as the version layer, so archaeology reads repository history
+without checking out an old tree or modifying the current index:</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># The vault at a date or Git ref, plus subsequent drift</span>
+daftari asof 2026-03-03 --vault ./my-vault
+
+<span class="hljs-comment"># One document then and now</span>
+daftari asof HEAD~20 \
+  --vault ./my-vault \
+  --doc pricing/helios-consumption-pricing.md
+
+<span class="hljs-comment"># Who depended on a fact at that time, and where are they now?</span>
+daftari asof 2026-03-03 \
+  --vault ./my-vault \
+  --blast pricing/helios-consumption-pricing.md
+</code></pre>
+<p>The default report covers document and tension state at the selected point,
+then lists drift: additions, removals, status and confidence transitions, and
+tensions opened or resolved. <code>--blast</code> computes downstream reach in the old
+tree and annotates each consumer with its status today.</p>
+<p><code>vault_receipt</code> and <code>asof</code> compose directly: a receipt's <code>vaultHead</code> is the Git
+anchor needed to reproduce the supporting belief state.</p>
+<h2 id="inspect-principal-track-records">Inspect principal track records</h2>
+<p><code>vault_witness</code> aggregates attributable writes, live claims, contested stake,
+settled outcomes, proposal decisions, and tensions into a deterministic
+principal-level ledger.</p>
+<p>The default wager schedule prices confidence without enforcing policy:</p>
+<ul>
+<li>high confidence stakes 3 points;</li>
+<li>medium confidence stakes 1 point;</li>
+<li>low confidence stakes 0 points;</li>
+<li>a claim corrected or retired by someone else burns its stake; and</li>
+<li>a claim surviving a full TTL cycle earns credit.</li>
+</ul>
+<p>The balance is advisory. Daftari does not route work or deny writes based on
+the score. If one author accounts for at least 95% of writes and attributed
+positions provide no less-concentrated counter-signal, the flat-curve monitor
+declares comparisons uninformative instead of presenting concentration as
+signal.</p>
+<h2 id="measure-review-burden">Measure review burden</h2>
+<p>Every review decision appends one content-free line to
+<code>.daftari/review-log.jsonl</code>: staged-action ratify, reject and expiry, board
+dispositions, tension resolutions, and direct <code>vault_promote</code> calls. Each line
+carries the item id, the action, <code>decided_by_kind</code> (<code>human</code>, <code>agent</code> or
+<code>unknown</code>), <code>changed_anything</code> (true only when the decision changed a vault
+document, which means an approve that landed or a promote), and a timestamp.
+Board listings and the court docket record the first time each item was
+shown to a reviewer of each kind. Tension logging records an open event.
+The journal holds no titles, claims, rationales or paths. Documents are
+recorded by hash. Like the other <code>.daftari</code> journals it is git-ignored and
+included in <code>daftari sync</code> backups.</p>
+<pre><code class="hljs language-bash">daftari review-stats --vault ./my-vault --since 30d
+daftari review-stats --vault ./my-vault --since 2026-10-01 --json
+</code></pre>
+<p>The report shows decisions by kind and surface, the share that changed the
+vault, median and p90 time from first shown to decided for each decider kind,
+and tensions opened, resolved and still open at the end of each week.</p>
+<p><code>decided_by_kind</code> comes from the authenticated principal (<code>--user</code> or the
+<code>server.auth</code> identity). It never comes from a caller-supplied field such as
+<code>vault_ratify</code>'s <code>principal</code>, <code>court rule --by</code>, or a tool's <code>agent</code> argument.
+Daftari resolves it in this order:</p>
+<ol>
+<li>an entry in <code>principal_kinds</code> in <code>.daftari/config.yaml</code>;</li>
+<li>the browser-login identity, <code>server.auth.session.maps_to.user</code>, which is
+<code>human</code>;</li>
+<li>a principal starting with <code>agent:</code> or <code>system:</code>, which is <code>agent</code> (the
+expiry sweep is always <code>agent</code>);</li>
+<li>otherwise <code>unknown</code>.</li>
+</ol>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">principal_kinds:</span>
+  <span class="hljs-attr">mihir:</span> <span class="hljs-string">human</span>
+  <span class="hljs-attr">mavaali:</span> <span class="hljs-string">agent</span>          <span class="hljs-comment"># an agent running under an admin role</span>
+  <span class="hljs-attr">"cli:mihir":</span> <span class="hljs-string">human</span>      <span class="hljs-comment"># local `daftari court` runs as cli:&#x3C;os user></span>
+</code></pre>
+<p>Limits: the kind is a property of the identity, not of who was at the
+keyboard. An agent that holds a human's token or login is counted as human.
+<code>daftari court rule</code> has no authentication, so it is attributed to
+<code>cli:&#x3C;os user></code>, which stays <code>unknown</code> unless you map it. A human and an
+agent running as the same OS user can't be told apart. The <code>dispose</code> role
+grant is not used as a signal, because agents can run under roles that have
+it. Decisions made before this journal existed are not counted, and
+time-to-decision counts only items that were shown to a reviewer of the
+decider's kind.</p>
+<h2 id="audit-markdown-coherence">Audit markdown coherence</h2>
+<p><code>daftari audit</code> is a read-only check for broken cross-repository references and
+link-graph staleness. It works on any markdown tree and does not create a
+<code>.daftari/</code> directory.</p>
+<pre><code class="hljs language-bash">daftari audit \
+  --repo ~/repos/service-a \
+  --repo ~/repos/service-b
+</code></pre>
+<p>The audit detects:</p>
+<ul>
+<li>missing files and headings referenced by relative links;</li>
+<li>GitHub-style repository links mapped through <code>audit.yaml</code> URL patterns;</li>
+<li>directly stale documents based on Git modification time; and</li>
+<li>fresh documents that depend, directly or transitively, on stale documents.</li>
+</ul>
+<p>For URL-aware multi-repository checks:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">repos:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">service-a</span>
+    <span class="hljs-attr">path:</span> <span class="hljs-string">~/repos/service-a</span>
+    <span class="hljs-attr">urls:</span> [<span class="hljs-string">"github.com/org/service-a"</span>]
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">service-b</span>
+    <span class="hljs-attr">path:</span> <span class="hljs-string">~/repos/service-b</span>
+    <span class="hljs-attr">urls:</span> [<span class="hljs-string">"github.com/org/service-b"</span>]
+
+<span class="hljs-attr">staleness:</span>
+  <span class="hljs-attr">threshold_days:</span> <span class="hljs-number">540</span>
+
+<span class="hljs-attr">fail_on:</span>
+  <span class="hljs-attr">broken_refs:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">transitive_staleness:</span> <span class="hljs-number">100</span>
+</code></pre>
+<pre><code class="hljs language-bash">daftari audit --config audit.yaml
+</code></pre>
+<p>Exit status distinguishes a threshold failure (<code>1</code>), configuration failure
+(<code>2</code>), and runtime failure (<code>3</code>). Use <code>--output</code> for markdown and
+<code>--output-json</code> for structured output. Run <code>daftari audit --help</code> for the
+complete current flag set.</p>
+<h2 id="carry-evidence-across-a-boundary">Carry evidence across a boundary</h2>
+<p><code>vault_receipt</code> produces a recomputable evidence record for documents cited in
+an answer: standing, confidence, provenance, freshness, content hashes,
+supersession resolution, open tensions, and the vault Git head.</p>
+<p>It also checks each cited document's own <code>sources</code>, one hop up. A source that
+nothing can check (a <code>distill:</code> breadcrumb, a web link, a legacy string that
+names no document) raises <code>cites-unverifiable-source</code>; one that is gone (a
+deleted vault document, a missing <code>repo:</code> file) raises <code>cites-broken-source</code>;
+a vault source that has been superseded, deprecated or archived, or is party to
+an open tension, raises <code>cites-superseded-upstream</code>, <code>cites-retracted-upstream</code>
+or <code>cites-contested-upstream</code>; one past its TTL or its <code>valid_until</code> raises
+<code>cites-expired-upstream</code>. Each receipt source's <code>groundingAtRisk</code> names which
+source raised those four flags and why; a compiled input that changed incompatibly
+raises <code>cites-pending-broken-upstream</code>. A source the caller cannot read raises
+only <code>cites-unreadable-source</code>, and for a caller who cannot read every
+collection a deleted source looks the same, so the receipt never reveals
+whether a hidden document exists or what state it is in. <code>repo:</code> sources are
+checked for existence, not content. Empty flags therefore mean the cited
+documents and their direct sources are current, uncontested, checkable and
+present; they say nothing about sources two hops away.</p>
+<h3 id="grounding-at-risk">Grounding at risk</h3>
+<p>The receipt is a pull: an operator has to think to ask for it. The same
+one-hop check is pushed to every surface that already shows a document:</p>
+<ul>
+<li><code>vault_read</code> returns a <code>grounding_at_risk</code> block with a banner, one line per
+reason: <code>&#x3C;source> — contested — party to 1 unresolved tension: t-…</code>,
+<code>&#x3C;source> — past its 30d TTL — expired 2026-12-18 …</code>, <code>validity ended …</code>,
+<code>superseded</code>, or <code>retracted — status deprecated</code>.</li>
+<li><code>vault_search</code> and <code>vault_search_related</code> hits carry <code>groundingAtRisk</code>, and
+the compact summary line ends <code>· grounding at risk: &#x3C;source> — &#x3C;reason></code>.</li>
+<li><code>daftari sleep</code> wakes the dependent with that reason, including drafts
+(decisions often stay drafts). A non-canonical document whose only risk is
+a contested source is not woken: the tension is already on the docket, and
+read, search, receipt and board still show it. Retired and generative
+documents are not woken for it.</li>
+<li>The board shows a <code>grounding-at-risk</code> card on the dependent, so
+<code>vault_board_list</code> with <code>document=&#x3C;decision></code> finds it.</li>
+</ul>
+<p>A source is at risk when it is party to an unresolved tension (a contested
+<code>derives_from</code> edge always logs one), past its <code>ttl_days</code> since <code>updated</code>,
+past its <code>valid_until</code>, superseded, or deprecated/archived. A retired source
+reports only its retirement. One hop only. Sources the caller cannot read are
+left out entirely: no path, title or state. The state is derived on every
+call and never stored. It does not yet apply <code>series</code> TTL exemptions to
+sources.</p>
+<p>When a receipt must leave the running vault as a signed artifact, use the
+attestation CLI:</p>
+<pre><code class="hljs language-bash">daftari attest keygen --out ./keys
+daftari attest --vault ./my-vault --out ./bundle.json --key ./keys/attest.key
+daftari attest verify ./bundle.json \
+  --vault ./my-vault \
+  --pubkey ./keys/attest.pub
+</code></pre>
+<p>The exact private-key filename is printed by <code>keygen</code>; it can also be supplied
+through <code>DAFTARI_ATTEST_KEY</code>. Bundles must be written outside the vault so they
+cannot become a second source of truth. Check <code>daftari attest --help</code> before
+automation; this guide explains the workflow boundary, while the CLI remains
+the flag reference.</p>
+<p>A valid signature proves that the bundle is byte-identical to the operator's
+snapshot claim. It does not prove freshness or the authorship of each document;
+the signer is the vault operator.</p>
+<h2 id="related-guides">Related guides</h2>
+<ul>
+<li><a href="curation-workflow.html">Curation workflow</a> — acting on individual findings.</li>
+<li><a href="deployment.html">Deployment and access</a> — running the server safely.</li>
+<li><a href="architecture.html">Architecture</a> — why these surfaces remain advisory.</li>
+<li><a href="erasure-protocol.html">Erasure protocol</a> — removing sensitive history.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/erasure-protocol.html">Next · Coordinated erasure</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#choose-a-workflow">Choose a workflow</a><a href="#view-the-vault">View the vault</a><a href="#build-the-nightly-review-queue">Build the nightly review queue</a><a href="#decide-contradictions-in-tension-court">Decide contradictions in Tension Court</a><a href="#interview-the-principal">Interview the principal</a><a href="#reconstruct-past-belief-with-asof">Reconstruct past belief with asof</a><a href="#inspect-principal-track-records">Inspect principal track records</a><a href="#measure-review-burden">Measure review burden</a><a href="#audit-markdown-coherence">Audit markdown coherence</a><a href="#carry-evidence-across-a-boundary">Carry evidence across a boundary</a><a href="#related-guides">Related guides</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

@@ -1,7 +1,14 @@
 ---
 title: "FR-018 — Internal anomaly report: WEATHERVANE"
-source_reliability: "D4"
+domain: accumulation
+collection: field-reports
+status: canonical
+confidence: low
 created: 1971-02-14
+updated: 1971-02-14
+updated_by: human:duty-officer
+provenance: direct
+source_reliability: "D4"
 ---
 
 > [!source] Internal counter-intelligence review, Bureau Berlin station, 1971-02-14

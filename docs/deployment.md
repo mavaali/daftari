@@ -10,7 +10,7 @@ backups around it.
 |---|---|---|
 | One local MCP client | stdio | `daftari --vault ./my-vault --user me --role admin` |
 | Several clients sharing one vault | Streamable HTTP | `daftari serve --vault ./my-vault` |
-| Continuously distill Google Docs or Notion | Streamable HTTP + integrations | Follow the [integration guide](integrations.md) |
+| Continuously distill Google Docs, Notion or Microsoft 365 | Streamable HTTP + integrations | Follow the [integration guide](integrations.md) |
 | Read across several vaults while writing to one | federation mounts | Configure `federation.mounts` |
 | Write to several independent vaults through one MCP connection | router package | Follow the [multi-vault how-to](multi-vault-howto.md) |
 
@@ -81,7 +81,12 @@ and can stage a canonical retirement with `vault_stage_action` for a promoter to
 ratify. In the example above, `analyst` cannot retire canonical documents;
 `curator` and `admin` can.
 
-No `--role`, or a role name absent from config, becomes the deny-all guest.
+On stdio, an explicit `--role` takes precedence. Omitting it uses
+`default_role`, set to `admin` by `--init` for local use. The example above
+omits that default. Without either setting, or with an unknown role name,
+the process runs as a guest with no permissions. HTTP serving ignores
+`default_role` and uses `server.auth` instead.
+
 Create a separate role for unattended curation: grant the reads and writes it
 needs, but leave `ratify` off so the agent proposes and a human disposes.
 
@@ -389,7 +394,7 @@ OAuth clients, encrypted local connector state, webhook-first change delivery
 when public HTTPS is configured, and polling as a retry/fallback path. Changed
 sources enter the staged distillation pipeline and are never auto-ratified.
 
-See [Google Docs and Notion integrations](integrations.md) for configuration,
+See [source integrations](integrations.md) for configuration,
 callback registration, connection, Notion verification, retention, and failure
 behavior.
 
@@ -419,6 +424,6 @@ the list empty.
 - [Getting started](getting-started.md) — local stdio setup.
 - [Multi-vault how-to](multi-vault-howto.md) — several writable vaults.
 - [Adopting existing notes](adoption.md) — local and cloud-synced wikis.
-- [Google Docs and Notion integrations](integrations.md) — OAuth, continuous
+- [Source integrations](integrations.md) — OAuth, continuous
   distillation, webhooks, and local retention.
 - [Privacy](../PRIVACY.md) — data and network boundaries.

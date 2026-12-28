@@ -1,0 +1,398 @@
+<!doctype html>
+<!-- Generated from docs/schema-extensions.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Schema extensions · Daftari</title>
+  <meta name="description" content="Daftari&#x27;s built-in frontmatter — title , domain , collection , status , confidence , created , updated , updated_by , provenance , sources , superseded_by , ttl_days , tags , questions">
+  <link rel="canonical" href="https://daftari.dev/docs/schema-extensions.html">
+  <meta property="og:title" content="Schema extensions · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html" aria-current="page">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Reference
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/schema-extensions.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="schema-extensions">Schema extensions</h1>
+<p>Daftari's built-in frontmatter — <code>title</code>, <code>domain</code>, <code>collection</code>, <code>status</code>,
+<code>confidence</code>, <code>created</code>, <code>updated</code>, <code>updated_by</code>, <code>provenance</code>, <code>sources</code>,
+<code>superseded_by</code>, <code>ttl_days</code>, <code>tags</code>, <code>questions_answered</code>, <code>questions_raised</code> —
+covers most vaults out of the box. When a vault needs domain-specific metadata
+(an ADR's decision date, a runbook's owning team, a spec's tracking ID), you
+can declare <strong>schema extensions</strong>: typed frontmatter fields, configured per
+vault, that participate in validation and serialization alongside the
+built-ins.</p>
+<p>Extensions are additive. A vault with no <code>schema_extensions</code> block behaves
+exactly as before — see <a href="#back-compat-for-existing-vaults">Back-compat</a>.</p>
+<h2 id="the-schema_extensions-block">The <code>schema_extensions</code> block</h2>
+<p>Schema extensions are declared in <code>.daftari/config.yaml</code>, the same file that
+holds RBAC roles:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">version:</span> <span class="hljs-number">1</span>
+<span class="hljs-attr">vault_name:</span> <span class="hljs-string">my-vault</span>
+
+<span class="hljs-attr">schema_extensions:</span>
+  <span class="hljs-string">&#x3C;field_name>:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">string</span> <span class="hljs-string">|</span> <span class="hljs-string">date</span> <span class="hljs-string">|</span> <span class="hljs-string">number</span> <span class="hljs-string">|</span> <span class="hljs-string">boolean</span> <span class="hljs-string">|</span> <span class="hljs-string">array</span> <span class="hljs-string">|</span> <span class="hljs-string">enum</span>
+    <span class="hljs-attr">required:</span> <span class="hljs-literal">true</span> <span class="hljs-string">|</span> <span class="hljs-literal">false</span>           <span class="hljs-comment"># default false</span>
+    <span class="hljs-attr">default:</span> <span class="hljs-string">&#x3C;value></span>                 <span class="hljs-comment"># used when the field is missing on write</span>
+    <span class="hljs-attr">enum:</span>                            <span class="hljs-comment"># required when type == enum</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">value_a</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">value_b</span>
+    <span class="hljs-attr">items:</span> <span class="hljs-string">string</span>                    <span class="hljs-comment"># required when type == array (v1: array&#x3C;string>)</span>
+    <span class="hljs-attr">pattern:</span> <span class="hljs-string">"&#x3C;regex>"</span>               <span class="hljs-comment"># optional, only valid for type == string</span>
+</code></pre>
+<p>The block is a mapping from field name to declaration. Declaration order is
+preserved — it determines the order extension fields are written to a file.</p>
+<h3 id="type-primitives">Type primitives</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · type Accepts Serialized as"><table>
+<thead>
+<tr>
+<th><code>type</code></th>
+<th>Accepts</th>
+<th>Serialized as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>string</code></td>
+<td>a string; optional <code>pattern</code> regex check</td>
+<td>a YAML string</td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td>a <code>YYYY-MM-DD</code> date</td>
+<td>a <code>YYYY-MM-DD</code> string</td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td>a finite number</td>
+<td>a YAML number</td>
+</tr>
+<tr>
+<td><code>boolean</code></td>
+<td><code>true</code> / <code>false</code></td>
+<td>a YAML boolean</td>
+</tr>
+<tr>
+<td><code>array</code></td>
+<td>a list of strings (<code>items: string</code>)</td>
+<td>a YAML block sequence</td>
+</tr>
+<tr>
+<td><code>enum</code></td>
+<td>one of the declared <code>enum</code> values</td>
+<td>a YAML string</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>array</code> in v1 is <code>array&#x3C;string></code> only — <code>items</code> must be <code>string</code>. <code>enum</code>
+requires a non-empty <code>enum</code> list of string values.</p>
+<h3 id="config-validation-is-loud">Config validation is loud</h3>
+<p>A malformed <code>schema_extensions</code> declaration <strong>fails config load</strong> — the server
+refuses to start, the same contract RBAC config errors follow. A broken schema
+is better caught at boot than half-applied at write time. Load fails on:</p>
+<ul>
+<li>a field name that shadows a built-in field (<code>title</code>, <code>status</code>, <code>tags</code>, …)</li>
+<li>an unknown <code>type</code></li>
+<li><code>type: enum</code> with no <code>enum</code> list, or an empty one</li>
+<li><code>type: array</code> without <code>items: string</code></li>
+<li><code>pattern</code> on a non-<code>string</code> field, or a <code>pattern</code> that is not a valid regex</li>
+<li><code>enum</code> declared on a non-<code>enum</code> field, or <code>items</code> on a non-<code>array</code> field</li>
+<li><code>required</code> that is not a boolean</li>
+<li>a <code>default</code> whose value does not match the declared type</li>
+</ul>
+<p>Field-level problems (a document missing a required extension, a value of the
+wrong type) stay <strong>advisory</strong>, exactly like built-in frontmatter validation:
+they appear in the validation report; <code>vault_write</code> rejects an invalid write,
+but a read is never blocked.</p>
+<h2 id="how-extensions-behave">How extensions behave</h2>
+<ul>
+<li><strong>Validation.</strong> <code>vault_write</code> checks each declared extension against the raw
+frontmatter: a missing required field, a wrong-typed value, an out-of-enum
+value, or a <code>pattern</code> mismatch each produces a validation issue and the write
+is rejected.</li>
+<li><strong>Defaults.</strong> A field that is missing on write and has a declared <code>default</code>
+is filled with that default. A required field with a default is therefore
+never "missing".</li>
+<li><strong>Serialization.</strong> Built-in fields are written first, in their fixed schema
+order; declared extension fields follow, in config declaration order. Any
+<em>undeclared</em> frontmatter the document already carries is preserved after
+those, in its existing order, untyped — writes are non-destructive and never
+silently drop a field an author put there (see <a href="#undeclared-fields">Undeclared fields</a>).
+Output is stable and round-trippable regardless of the input object's key
+order.</li>
+<li><strong>Reads.</strong> Extension fields are preserved in the file, so they surface in
+<code>vault_read</code>'s parsed frontmatter automatically. No read-path configuration
+is needed.</li>
+</ul>
+<h2 id="structured-search-with-indexed_fields">Structured search with <code>indexed_fields</code></h2>
+<p>Schema validation does not make every extension queryable. A vault opts scalar
+extensions into the rebuildable SQLite search projection with an ordered list:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">schema_extensions:</span>
+  <span class="hljs-attr">due_date:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">date</span>
+  <span class="hljs-attr">priority:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">number</span>
+  <span class="hljs-attr">owner:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">string</span>
+  <span class="hljs-attr">stage:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">enum</span>
+    <span class="hljs-attr">enum:</span> [<span class="hljs-string">planned</span>, <span class="hljs-string">active</span>, <span class="hljs-string">done</span>]
+
+<span class="hljs-attr">indexed_fields:</span> [<span class="hljs-string">due_date</span>, <span class="hljs-string">priority</span>, <span class="hljs-string">owner</span>, <span class="hljs-string">stage</span>]
+</code></pre>
+<p>Every name must resolve to a declared <code>schema_extensions</code> field. <code>string</code>,
+<code>enum</code>, <code>boolean</code>, <code>number</code>, and <code>date</code> are supported; arrays cannot be indexed.
+A vault may declare at most 64 indexed fields, and each field name may occupy at
+most 128 UTF-8 bytes. Config loading fails on unknown, duplicate, oversized, or
+array declarations.</p>
+<p><code>vault_search</code> accepts up to 16 predicates under <code>filters</code>. Predicates are
+combined with AND; a document missing any named field does not match. <code>eq</code>
+supports every indexable type, while <code>gt</code>, <code>gte</code>, <code>lt</code>, and <code>lte</code> support only
+<code>number</code> and <code>date</code>. Values are typed rather than coerced, and string/enum
+predicate values are capped at 4096 UTF-8 bytes.</p>
+<pre><code class="hljs language-jsonc"><span class="hljs-comment">// Hybrid retrieval constrained before lexical and vector ranking</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"query"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"launch dependencies"</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">"filters"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">"field"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"stage"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"op"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"eq"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"value"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"active"</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">"field"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"due_date"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"op"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"lte"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"value"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"2026-09-30"</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment">// Structured retrieval without a text query</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">"filters"</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">"field"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"priority"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"op"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"gte"</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">"value"</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span>
+</code></pre>
+<p>A filter-only search orders matches by <code>updated</code> descending, then path
+ascending, and reports zero search scores with <code>vectorUsed: false</code>. With a text
+query, the same predicates constrain both lexical retrieval and exact cosine
+comparison over the matching documents' durable embeddings; an unavailable
+embedding provider still degrades to lexical-only retrieval.</p>
+<p>Only a value authored in a document is projected. A schema default is not
+silently materialized into the index for an older file that omits the field.
+Invalid or oversized authored values remain on disk, are reported during
+reindex, and are omitted from the projection. Changing <code>indexed_fields</code> changes
+the index fingerprint, so the next freshness check rebuilds the projection.
+The <code>document_fields</code> rows and their typed indexes are derived cache state:
+deleting <code>.daftari/index.db</code> and running <code>vault_reindex</code> recreates them from the
+Markdown files.</p>
+<p>Federated search validates the same raw predicate list independently against
+every selected vault. Each selected vault must declare a compatible indexed
+field or the call fails with that mount's alias; use <code>vaults: ["local"]</code> when a
+heterogeneous mount should be excluded. RBAC filtering happens within each
+vault before cross-vault rank fusion, so filtered search does not reveal hidden
+documents or hidden-document counts.</p>
+<p>This is deliberately not a general query language: there is no OR, NOT,
+nesting, aggregation, arbitrary SQL, or automatic indexing of undeclared
+frontmatter.</p>
+<h3 id="undeclared-fields">Undeclared fields</h3>
+<p>A field that is neither built-in nor a declared extension is still <strong>preserved</strong>
+on every write. Declaring it as a schema extension adds validation, typed
+serialization, and defaults; leaving it undeclared means it round-trips as-is,
+untyped, with no validation. Either way a tool-mediated write (<code>vault_write</code>,
+<code>vault_append</code>, <code>vault_promote</code>, <code>vault_deprecate</code>, <code>daftari backfill</code>) carries
+it forward rather than dropping it. To remove an undeclared field on a
+<code>vault_write</code>, set it to <code>null</code> in the payload (opt-in deletion).</p>
+<p>What does <strong>not</strong> change: the built-in field set (this release ships zero new
+core fields), RBAC, write locks, git auto-commit, the provenance log, and the
+curation engine — <code>vault_lint</code>, TTL staleness, and the tension log operate on
+built-ins only.</p>
+<p>To inspect the gap between authored metadata and this declaration, run
+<code>daftari schema infer --vault &#x3C;path></code> and <code>daftari schema diff --vault &#x3C;path></code>.
+The former works without a config and reports the raw frontmatter keys and
+value shapes already present. The latter loads this block and reports unused
+extensions, observed values that fail the canonical validator, widely used
+undeclared fields (two occurrences by default, configurable with
+<code>--min-occurrences</code>), and near-miss field names. Both are read-only; add
+<code>--scope &#x3C;folder></code> to constrain the walk or <code>--json</code> for machine-readable
+output. The vault and an explicit scope must exist as directories. Scope checks
+use canonical paths so symlinks cannot escape the selected folder or count the
+same document twice. Inference examples, distinct tracking, drift problem
+categories, and drift path/value evidence are bounded; recursive aliases and
+non-finite YAML numbers are rendered as JSON-safe evidence.</p>
+<h2 id="worked-example-an-adr-vault">Worked example — an ADR vault</h2>
+<p>A vault of Architecture Decision Records wants four fields beyond the built-in
+set: a tracking ID, a decision date, the deciding stakeholders, and a ratified
+flag.</p>
+<p><code>.daftari/config.yaml</code>:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">version:</span> <span class="hljs-number">1</span>
+<span class="hljs-attr">vault_name:</span> <span class="hljs-string">adr-vault</span>
+
+<span class="hljs-attr">schema_extensions:</span>
+  <span class="hljs-attr">adr_id:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">string</span>
+    <span class="hljs-attr">required:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">pattern:</span> <span class="hljs-string">"^ADR-[0-9]{3,}$"</span>
+  <span class="hljs-attr">decision_date:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">date</span>
+    <span class="hljs-attr">required:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">stakeholders:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">array</span>
+    <span class="hljs-attr">items:</span> <span class="hljs-string">string</span>
+  <span class="hljs-attr">ratified:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">boolean</span>
+    <span class="hljs-attr">default:</span> <span class="hljs-literal">false</span>
+</code></pre>
+<p>A document in that vault:</p>
+<pre><code class="hljs language-markdown">---
+title: "Adopt SQLite for the index store"
+domain: accumulation
+collection: decisions
+status: canonical
+confidence: high
+created: 2026-05-01
+updated: 2026-05-01
+updated<span class="hljs-emphasis">_by: agent:claude-code
+provenance: direct
+sources: []
+superseded_</span>by: null
+ttl<span class="hljs-emphasis">_days: null
+tags: [storage, index]
+questions_</span>answered: []
+questions<span class="hljs-emphasis">_raised: []
+adr_</span>id: ADR-014
+decision<span class="hljs-emphasis">_date: 2026-04-28
+stakeholders:
+  - platform
+  - data
+ratified: true
+---
+
+# Adopt SQLite for the index store
+
+...
+</span></code></pre>
+<p>What the schema enforces here:</p>
+<ul>
+<li><code>adr_id</code> is required and must match <code>^ADR-[0-9]{3,}$</code> — a write with
+<code>adr_id: DECISION-1</code> (or no <code>adr_id</code> at all) is rejected.</li>
+<li><code>decision_date</code> is required and must be a <code>YYYY-MM-DD</code> date.</li>
+<li><code>stakeholders</code> must be a list of strings if present; it is optional.</li>
+<li><code>ratified</code> is optional; a document written without it gets <code>ratified: false</code>.</li>
+</ul>
+<h2 id="worked-example-distill-reader-provenance">Worked example — Distill reader provenance</h2>
+<p>The distill ingest pipeline can stamp each compiled belief with a <strong>reader
+fingerprint</strong>: the LLM run configuration that extracted it (which model was
+requested and served, the effective temperature, whether it took the retry
+path, a short hash of the extraction prompt contract, the chunk window and
+input cap, plus a <code>readers</code> parentage set a later merge unions). These land only
+if the vault declares them. Declare all eight as <strong>optional</strong> extensions — they
+are advisory, they never block a write, and they are absent on any document
+distill did not touch:</p>
+<p><code>.daftari/config.yaml</code>:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">version:</span> <span class="hljs-number">1</span>
+<span class="hljs-attr">vault_name:</span> <span class="hljs-string">my-vault</span>
+
+<span class="hljs-attr">schema_extensions:</span>
+  <span class="hljs-attr">reader_model:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">string</span>
+  <span class="hljs-attr">reader_served_model:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">string</span>
+  <span class="hljs-attr">reader_temperature:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">number</span>
+  <span class="hljs-attr">reader_via_retry:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">boolean</span>
+  <span class="hljs-attr">reader_prompt_version:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">string</span>
+  <span class="hljs-attr">reader_chunk_window:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">number</span>
+  <span class="hljs-attr">reader_input_cap:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">number</span>
+  <span class="hljs-attr">readers:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">array</span>
+    <span class="hljs-attr">items:</span> <span class="hljs-string">string</span>
+</code></pre>
+<p>Notes on the field semantics distill writes:</p>
+<ul>
+<li>Every field is <strong>optional</strong> — a claim whose run metadata is unknown (an older
+extraction path, or a mock) is stamped with none of them, and that is valid.</li>
+<li><code>reader_served_model</code> carries the sentinel string <code>"unreported"</code> when the
+provider did not report a served model. Distill never writes <code>null</code> here,
+because a <code>null</code> on a declared extension <strong>deletes</strong> the field.</li>
+<li><code>reader_temperature</code> is a <code>number</code>, so it cannot carry a sentinel: distill
+<strong>omits</strong> the field entirely when no temperature was sent, rather than writing
+a placeholder.</li>
+<li><code>reader_via_retry</code> is a <code>boolean</code> that is often <code>false</code>. <code>false</code> serializes
+and round-trips like any value — only <code>null</code>/absent is dropped — so a
+first-try extraction keeps <code>reader_via_retry: false</code> across later
+frontmatter edits (promote, set_tier, …).</li>
+<li><code>readers</code> holds one entry at ingest; a later merge unions the sets from the
+merged beliefs. Each entry is a compact single-line encoding of one reader.</li>
+</ul>
+<h2 id="back-compat-for-existing-vaults">Back-compat for existing vaults</h2>
+<p>Schema extensions are opt-in. A vault whose <code>.daftari/config.yaml</code> has no
+<code>schema_extensions</code> block — or has no config file at all — is unaffected:
+built-in frontmatter serializes exactly as before, and any custom fields a
+document carries are preserved untyped (see <a href="#undeclared-fields">Undeclared fields</a>).
+Adopting extensions is a matter of adding the block; existing documents keep
+working, and an extension field is simply absent (or filled from its <code>default</code>)
+until a write supplies it.</p>
+<h2 id="out-of-scope-v1">Out of scope (v1)</h2>
+<p>Deliberately deferred:</p>
+<ul>
+<li><strong>Per-collection requirements</strong> — a <code>required_for: [&#x3C;collection>]</code> form so a
+field can be mandatory in one collection and optional in another. v1
+<code>required</code> is vault-wide. Tracked as a follow-up.</li>
+<li><strong>Object / nested types</strong> — extension values are scalars, <code>string[]</code>, or
+<code>null</code>. Nested mappings are not supported.</li>
+<li><strong>Custom enums on built-in fields</strong> — extensions add new fields; they cannot
+narrow or redefine a built-in field's allowed values.</li>
+<li><strong><code>array</code> of non-string items</strong> — v1 <code>array</code> is <code>array&#x3C;string></code> only.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/architecture.html">Next · Architecture</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#the-schema_extensions-block">The schema_extensions block</a><a href="#how-extensions-behave">How extensions behave</a><a href="#structured-search-with-indexed_fields">Structured search with indexed_fields</a><a href="#worked-example-an-adr-vault">Worked example — an ADR vault</a><a href="#worked-example-distill-reader-provenance">Worked example — Distill reader provenance</a><a href="#back-compat-for-existing-vaults">Back-compat for existing vaults</a><a href="#out-of-scope-v1">Out of scope (v1)</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

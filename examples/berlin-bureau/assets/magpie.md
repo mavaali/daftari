@@ -1,8 +1,14 @@
 ---
 title: "MAGPIE"
-entity_type: courier
+domain: accumulation
+collection: assets
+status: draft
+confidence: medium
 created: 1970-07-04
 updated: 1971-04-15
+updated_by: human:analyst
+provenance: synthesized
+entity_type: courier
 curation: working
 ---
 

@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- Generated from PRIVACY.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy · Daftari</title>
+  <meta name="description" content="Daftari is a local MCP server. It runs on your machine, against vault files on your machine. This document describes every place data does or does not leave your computer.">
+  <link rel="canonical" href="https://daftari.dev/docs/privacy.html">
+  <meta property="og:title" content="Privacy Policy · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html" aria-current="page">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Reference
+      <a href="https://github.com/mavaali/daftari/blob/main/PRIVACY.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="privacy-policy">Privacy Policy</h1>
+<p>Daftari is a local MCP server. It runs on your machine, against vault files on
+your machine. This document describes every place data does or does not leave
+your computer.</p>
+<h2 id="data-collection">Data collection</h2>
+<p>Daftari does not operate a hosted service or collect personal information for
+itself. There is no account, signup, telemetry, analytics, crash reporting,
+usage metrics, or phone-home. Daftari does process whatever content you give
+it; explicitly configured network features may transmit relevant content to
+the providers named below.</p>
+<h2 id="where-vault-data-lives">Where vault data lives</h2>
+<p>By default, all vault content — markdown files, frontmatter, the SQLite index,
+the provenance log, the tension log, the curation log — lives on the local
+filesystem at the path you choose. The MCP client (Claude Desktop, Claude
+Code, any other client) reads and writes that data through Daftari. Content
+leaves the machine through Daftari only when you explicitly use one of the
+network-backed features described below.</p>
+<h2 id="git">Git</h2>
+<p>Daftari auto-commits every write to a local git repository inside the vault.
+Those commits stay local unless you explicitly push them to a remote.</p>
+<h2 id="network-calls">Network calls</h2>
+<p>Daftari makes <strong>no network calls</strong> in its default configuration. The default
+embedding provider (<code>local-minilm</code>) loads a small model and runs entirely
+offline on CPU. Network egress requires an explicit provider configuration or
+an explicitly invoked network-backed command.</p>
+<h3 id="openai-embeddings">OpenAI embeddings</h3>
+<p>If — and only if — you set <code>embeddings.provider: openai-3-small</code> in your
+vault's <code>.daftari/config.yaml</code>, Daftari will:</p>
+<ul>
+<li>Send chunk text from your vault to OpenAI's <code>text-embedding-3-small</code>
+endpoint to generate embeddings.</li>
+<li>Authenticate using the <code>OPENAI_API_KEY</code> you supply in the environment.</li>
+<li>Use the returned vectors only for the vault's search index. They are not
+transmitted anywhere else.</li>
+</ul>
+<p>Switching back to <code>local-minilm</code> (the default) restores fully-offline
+embedding and search operation.</p>
+<h3 id="llm-backed-workflows-and-distill">LLM-backed workflows and distill</h3>
+<p>LLM-backed workflows use Anthropic (the default transport) or OpenRouter when
+you explicitly select that transport. They authenticate with the
+<code>ANTHROPIC_API_KEY</code> or <code>OPENROUTER_API_KEY</code> supplied in your environment.
+Commands such as eval, configured sleep/consolidate passes, and
+<code>daftari distill --propose</code> can send vault or source text to that provider.
+<code>daftari distill --plan</code> makes no LLM call.</p>
+<p>For distill specifically, normalized source chunks transit the synthesis
+provider so it can extract claims. Daftari does not write the raw source inside
+the vault, even transiently, and retains only staged/ratified claims plus local
+operator telemetry. That distill-and-discard boundary limits <strong>Daftari's</strong> raw
+source retention; it does not control the provider's retention. Provider-side
+retention and training are governed by the selected provider and your account
+terms. The <code>--zdr</code> flag records the operator's zero-data-retention assertion in
+the local, gitignored run receipt; it does not technically enforce provider
+behavior.</p>
+<p>A <code>distill:&#x3C;source-id>#&#x3C;claim-key></code> source reference is an audit breadcrumb,
+not stored source material and not a re-derivation source. Re-derivation
+requires presenting the original source to a new run.</p>
+<h3 id="storage-sync">Storage sync</h3>
+<p>If you configure an S3-compatible or Azure storage backend and explicitly run
+<code>daftari sync</code>, Daftari sends vault backup objects to that backend. The local
+git working copy remains canonical. A filesystem (<code>fs</code>) backend stays local.</p>
+<h2 id="the-mcp-client">The MCP client</h2>
+<p>The MCP client that connects to Daftari (Claude Desktop, Claude Code, etc.)
+is a separate program with its own privacy policy. Data your client sends to
+its own backend — including content it has read from the vault — is governed
+by the client's policy, not Daftari's.</p>
+<h2 id="third-parties">Third parties</h2>
+<p>Daftari has no telemetry or analytics integrations. Optional data processors
+are the providers you explicitly configure: OpenAI for remote embeddings,
+Anthropic or OpenRouter for LLM-backed workflows, and an S3-compatible or Azure
+provider for remote storage sync. Their handling of transmitted data is
+governed by their policies and your account terms.</p>
+<h2 id="changes-to-this-policy">Changes to this policy</h2>
+<p>Material changes will be noted in this file's git history and in the project
+changelog.</p>
+<h2 id="contact">Contact</h2>
+<p>Questions, concerns, or reports: <a href="https://github.com/mavaali/daftari/issues">https://github.com/mavaali/daftari/issues</a></p>
+    <div class="read-next"><a class="text-link" href="../docs/retention.html">Next · Distill and retention</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#data-collection">Data collection</a><a href="#where-vault-data-lives">Where vault data lives</a><a href="#git">Git</a><a href="#network-calls">Network calls</a><a href="#the-mcp-client">The MCP client</a><a href="#third-parties">Third parties</a><a href="#changes-to-this-policy">Changes to this policy</a><a href="#contact">Contact</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

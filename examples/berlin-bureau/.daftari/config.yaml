@@ -1,0 +1,16 @@
+version: 1
+vault_name: berlin-bureau
+roles:
+  reader:
+    read: ["*"]
+    write: []
+schema_extensions:
+  source_reliability:
+    type: string
+    pattern: "^[A-F][1-6]$"
+  curation:
+    type: enum
+    enum: [working, evergreen, deprecated]
+  single_source:
+    type: boolean
+indexed_fields: [source_reliability, curation]

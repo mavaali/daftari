@@ -1,0 +1,1252 @@
+<!doctype html>
+<!-- Generated from docs/architecture.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture · Daftari</title>
+  <meta name="description" content="A knowledge vault has an easy job and a hard job. The easy job is holding what you give it. The hard job is still being trustworthy a year later — after a dozen agents have written to ">
+  <link rel="canonical" href="https://daftari.dev/docs/architecture.html">
+  <meta property="og:title" content="Architecture · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html" aria-current="page">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Reference
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/architecture.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="architecture">Architecture</h1>
+<p>A knowledge vault has an easy job and a hard job. The easy job is holding what
+you give it. The hard job is still being trustworthy a year later — after a
+dozen agents have written to it, after half its facts have quietly gone out of
+date, after two notes have started to contradict each other and nobody noticed.</p>
+<p>Most of this document is about the hard job. The easy job fits in a paragraph:
+Daftari is a single MCP server, holding one writable vault under one process
+lock, running as one access identity for its lifetime, serving 46 tools over
+stdio. (Federation, #297, lets that process additionally mount other vaults
+read-only — the invariant is one <em>writable</em> vault, one lock, one identity, not
+one directory; mounts expose documents, never vault state, and nothing is ever
+written under a referenced root.) The rest of
+the surfaces are CLI-only — <code>daftari asof</code>, <code>audit</code>, <code>backfill</code>, <code>canary</code>,
+<code>consolidate</code>, <code>court</code>, <code>eval</code>, <code>import obsidian</code>, <code>interview</code>, <code>okf</code>, <code>serve</code>,
+<code>sleep</code> and <code>sync</code> — plus a one-shot <code>daftari --init</code> scaffolder; each is
+introduced below where it earns its place (see <a href="#adoption">Adoption</a>,
+<a href="#the-consolidation-loop">The consolidation loop</a>, and
+<a href="#doc-to-code-coherence">Doc-to-code coherence</a>).</p>
+<p>That's it for the easy job. The rest is the four layers a single tool call falls
+through, and — the part worth your attention — <em>why each layer refuses to do
+slightly more than it does.</em> The restraint is the design.</p>
+<h2 id="the-core-idea">The core idea</h2>
+<p>Before the layers, the one idea they all serve. Daftari is memory for an agent
+that <em>acts on what it is handed and cannot sanity-check it first</em> — so every
+judgment a human reader would supply for free has to move into the memory itself.
+There are three such judgments, and the design collapses none of them into a
+convenient answer:</p>
+<ul>
+<li><strong>What's current.</strong> When a fact changes, point to the latest source by
+<em>following a real edge</em> — a supersession — never by guessing.</li>
+<li><strong>What's grounded.</strong> Every entry traces to where it came from. The memory
+never mints a value of its own; it stores and points, it does not invent.</li>
+<li><strong>What's contested.</strong> When two facts genuinely disagree and neither has
+replaced the other, that disagreement is a first-class object — a <em>tension</em> —
+held open, not flattened into a false resolution.</li>
+</ul>
+<p>Everywhere else the reflex is to collapse. A retrieval system returns one hit,
+blind to the conflict; a decision engine resolves the conflict into a generated
+answer. Both hand the agent a clean story that isn't true. Daftari's move is the
+opposite, and it is the same move at every layer: <em>compute the signal — staleness,
+decay, derivation — then, at the moment of action, throw the minted value away and
+author only the relation.</em> A <code>superseded_by</code> edge. A logged tension. Never an
+invented value.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Two records disagree What a reader sees"><table>
+<thead>
+<tr>
+<th>Two records disagree</th>
+<th>What a reader sees</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Retrieve one record</td>
+<td>A single answer can hide the conflict.</td>
+</tr>
+<tr>
+<td>Combine both into a new answer</td>
+<td>Neither source may support the result.</td>
+</tr>
+<tr>
+<td>Follow an explicit supersession</td>
+<td>The successor is current.</td>
+</tr>
+<tr>
+<td>Record the unresolved tension</td>
+<td>The reader can see both claims and review the evidence.</td>
+</tr>
+</tbody>
+</table></div>
+<p>One line holds the whole system together, and the reason to like it is that it is
+<em>falsifiable</em> — you can point at any record and check whether it faked a
+resolution:</p>
+<blockquote>
+<p><strong>A tension may never masquerade as a supersession.</strong></p>
+</blockquote>
+<p>The argument for <em>why</em> — memory you own for a model you rent, and the centuries-old
+ledger discipline behind it — lives in the <a href="manifesto.html">manifesto</a>. The rest of
+<em>this</em> document is how the four layers make that one law structural.</p>
+<p>Positions (Slice 1): a claim doc is the unit of compilation; multiple
+authenticated principals hold attributed, graded, supersedable <code>positions[]</code>
+inside it. Conflicting live stances (assert vs dispute) derive
+<code>contested: true</code>, cap doc confidence at low until an org position is ratified,
+and auto-log a system-generated <code>positional</code> tension. <code>vault_assert</code>
+writes positions; <code>vault_positions</code> queries them; <code>vault_write</code> refuses to
+mutate another principal's entries. One process per vault still — principals
+take turns until the Slice-3 write lease. The first assert on a legacy doc
+mints <code>pos-000</code>, a system-authored <code>principal: "unknown"</code> snapshot of its
+pre-Slice-1 belief — reserved and unforgeable, so a contested legacy doc never
+loses its prior claim to silence. Consolidation (Slice 2): <code>vault_consolidate</code>
+is ratify-gated — it writes a ratified <code>org_position</code>, mirrors its confidence
+onto the doc (clearing the contested low-cap), carries the losing side forward
+as <code>dissent</code> rather than erasing it, and optionally resolves the triggering
+tension in the same call; a later re-contest surfaces on read but never
+re-caps confidence — only re-consolidation moves the mirror. Downstream
+consumers of a contested-unratified input get an advisory <code>contested_inputs</code>
+annotation at read time (effective confidence low) — never a write to the
+consumer's own frontmatter.</p>
+<h2 id="the-layered-model">The layered model</h2>
+<pre><code>                      ┌─────────────────────────────┐
+   MCP client  ──────▶ │  MCP server (stdio, 46 tools)│
+   (agent)             └──────────────┬──────────────┘
+                                      │  every call
+                       ┌──────────────▼──────────────┐
+              Layer 2  │  ACL — config-driven RBAC    │  can this role read/
+                       │  (.daftari/config.yaml)      │  write/promote here?
+                       └──────────────┬──────────────┘
+                                      │  permitted
+                       ┌──────────────▼──────────────┐
+              Layer 3  │  Write safety                │  file lock (60s TTL),
+                       │  locks · git · provenance    │  auto-commit, log
+                       └──────────────┬──────────────┘
+                                      │  mutation applied
+                       ┌──────────────▼──────────────┐
+              Layer 4  │  Curation                    │  staleness · tensions
+                       │  lint · tension · lifecycle  │  · lint · promote/dep.
+                       └──────────────┬──────────────┘
+                                      │
+                       ┌──────────────▼──────────────┐
+              Layer 1  │  Storage                     │  markdown + frontmatter
+                       │  markdown · git · SQLite idx │  · git history · index
+                       └─────────────────────────────┘
+</code></pre>
+<p>Read the layers as concerns, not as a call stack. Nothing marches top to bottom
+every time: a read touches only layers 2 and 1; a write travels through 2, 3, 4,
+and 1. The numbering follows the README's four-layer model. The sections below
+walk them foundation-first — Storage, then the access, safety, and curation
+concerns stacked on top — which is not the order a call visits them, so read for
+<em>what each layer is responsible for</em>, not for a sequence.</p>
+<h3 id="layer-1-storage">Layer 1 — Storage</h3>
+<p>Start at the bottom, because the bottom is the whole bet. The vault is a
+directory of markdown files, each with a YAML frontmatter block — and that is
+the entire source of truth. Frontmatter <em>is</em> the metadata layer; there is no
+separate metadata store, no document database, no second copy of anything that
+matters. If that sounds austere, it buys a property worth the austerity:
+<strong>delete every <code>.db</code> file and the vault loses nothing.</strong> Everything else in this
+layer — git, the search index, the lock store — is either history or a cache you
+can rebuild from the markdown at any time.</p>
+<p>This is also the deepest layer in the document, because the index, the embedding
+cache, clustering, and one-time adoption all live here. If you're reading for the
+shape of the system, the three things just below are the spine — the rest of
+Layer 1 is reference depth, and the <code>####</code> subsections (thematic clustering,
+reactive indexing, adoption) are safe to skip on a first pass and return to when
+you need them.</p>
+<p>Three things sit alongside the markdown:</p>
+<ul>
+<li>
+<p><strong>Git.</strong> The vault root is a git work tree. Every write auto-commits, so the
+files' git history <em>is</em> the document history. There is no second versioning
+system. A vault nested in a larger repo can set <code>auto_commit: false</code> in
+<code>.daftari/config.yaml</code> to opt out: writes still produce durable, indexed,
+provenance-logged files, but staging and committing are left to the caller.</p>
+</li>
+<li>
+<p><strong>SQLite index</strong> (<code>.daftari/index.db</code>). Holds the lexical (FTS5) and
+vector (sqlite-vec) indexes that power hybrid search. It is <strong>ephemeral</strong>
+— it can be rebuilt from the markdown files at any time with
+<code>vault_reindex</code>, and it is git-ignored. The rebuild covers the documents;
+the tables reindex fills from governance journals (<code>staged_actions</code>,
+<code>derives_from_edges</code>) come back only if those journals are present, and a
+git clone does not carry them (see "What Git carries vs what a Daftari
+backup carries" in deployment.md).</p>
+<p>Lexical ranking lives in two FTS5 virtual tables — <code>chunks_fts</code> over
+chunk text and <code>documents_fts</code> over title, tags, and body — kept in
+sync by AFTER INSERT / UPDATE / DELETE triggers on the underlying
+<code>chunks</code> / <code>documents</code> tables.</p>
+<p>The default lexical granularity is <strong>chunk</strong> (since v1.29.0). The BM25
+score over <code>chunks_fts</code> is rolled up to each document's <em>best</em> chunk, then
+<em>tiered</em> with a column-restricted title/tag pass over <code>documents_fts</code>:</p>
+<p>$$\text{score}<em>{\text{lex}}(d) = \max</em>{c ,\in, d}\text{BM25}(c)\ \in\ (0.5,,1] \ \text{ for a body match}; \qquad (0,,0.5] \ \text{ for a title/tag-only match}$$</p>
+<p>The bands are disjoint by construction, so <em>every</em> body match outranks
+<em>every</em> title-only match regardless of the raw BM25 magnitudes — which is
+why a de-weighted single score (a <code>0.99</code> max) couldn't hold the ordering
+but two non-overlapping intervals can. The two halves earn their keep
+separately: best-chunk scoring stops a long, multi-topic document from
+diluting a relevant topic, and the tiered combine preserves title- and
+tag-only retrieval. Callers that need the previous behavior pass
+<code>lexicalGranularity: "document"</code> to <code>vault_search</code>; <code>vault_search_related</code>
+is unchanged (still document-granularity).</p>
+<p>Vector ranking lives in a sqlite-vec <code>embeddings_vec</code> virtual table
+that mirrors the durable <code>embeddings</code> cache and exposes KNN queries via
+<code>MATCH ... AND k = ?</code> with cosine distance. Both indexes are SQL-native
+— search is one prepared statement per ranker, not a JavaScript scan.</p>
+<p>Vault owners can also project explicitly selected scalar
+<code>schema_extensions</code> through <code>indexed_fields</code>. The <code>document_fields</code> table is
+a typed EAV cache with separate text, number, and boolean indexes; it stores
+only valid authored values, never inferred defaults or every arbitrary YAML
+key. <code>vault_search</code> compiles its bounded AND predicates into parameterized
+<code>EXISTS</code> clauses for lexical retrieval. For a filtered vector query, Daftari
+first resolves eligible paths through the typed field index and then performs
+exact cosine comparison against those paths' durable <code>embeddings</code> rows. The
+unfiltered path retains sqlite-vec KNN. Filter-only retrieval skips embedding
+entirely and orders by <code>updated DESC, path ASC</code>. Like the FTS tables, the
+field projection is disposable and is rebuilt when its config fingerprint
+changes. Federation validates predicates against every selected vault's own
+declarations before any search begins, then applies RBAC within each vault
+before rank fusion.</p>
+<p><strong>Prerequisite.</strong> sqlite-vec ships a loadable extension (<code>vec0.dylib</code>
+/ <code>.so</code> / <code>.dll</code>), and Daftari loads it at index-db open time via
+<code>better-sqlite3</code>'s <code>db.loadExtension()</code>. For the common case this is
+invisible: the <code>sqlite-vec</code> npm package contains pre-built binaries for
+darwin/linux/windows on x64 and arm64, and the <code>better-sqlite3</code> prebuilt
+enables extension loading by default — so <code>npm install</code> is the only step
+needed.</p>
+<p>The one way it breaks is a custom <code>better-sqlite3</code> build with extension
+loading disabled. There, <code>openIndexDb</code> returns a <code>Result.err</code> with
+actionable text (<code>npm rebuild better-sqlite3 --build-from-source</code>), and
+the server refuses to start rather than silently falling back to a
+JavaScript cosine scan.</p>
+<p>The vector embeddings are produced by a configurable
+<strong><code>EmbeddingProvider</code></strong> (see <code>src/search/embedding-provider.ts</code>). Each
+document body is split into ~800-character chunks; every chunk is embedded
+into a fixed-dimension vector by the active provider. Two providers ship
+with v1.9:</p>
+<ul>
+<li>
+<p><strong><code>local-minilm</code></strong> (default) — runs <code>all-MiniLM-L6-v2</code> in-process via
+<code>@huggingface/transformers</code> (Transformers.js). 384-dimension vectors,
+fully local, no embedding API call. The only network access is the
+one-time download of the model weights to the Hugging Face cache on
+first use. Slow on cold-start (multi-minute on large vaults) but free.</p>
+</li>
+<li>
+<p><strong><code>openai-3-small</code></strong> — calls OpenAI's <code>text-embedding-3-small</code>
+(1536-dim) over HTTPS. Fast (~2 min for a 44k-chunk vault vs ~25 min
+locally) but paid. Requires <code>OPENAI_API_KEY</code> in the server's
+environment; the key is never read from config files. Batched at 96
+inputs per request, with exponential backoff on 429 / 5xx (up to 3
+retries).</p>
+</li>
+</ul>
+<p>The active provider is set in <code>.daftari/config.yaml</code>:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">embeddings:</span>
+  <span class="hljs-attr">provider:</span> <span class="hljs-string">local-minilm</span>   <span class="hljs-comment"># or: openai-3-small</span>
+</code></pre>
+<p>An unknown provider id, or <code>openai-3-small</code> with no <code>OPENAI_API_KEY</code>
+in env, is a hard config error — the server refuses to start. Embedding
+is best-effort at runtime: if the model cannot load (local) or the API
+is unreachable (paid), a reindex still builds the FTS5 lexical index and chunks
+land with no embedding row, so search degrades to lexical-only rather
+than failing.</p>
+<p>Switching providers between server runs is safe: the <code>embeddings</code> table
+is keyed by <code>(content_hash, model)</code>, so the new provider populates a
+fresh row set on first reindex while the previous provider's rows stay
+in the cache as cheap insurance for switching back.</p>
+<p>The model loads <strong>lazily</strong>: <code>getExtractor()</code> is invoked only when
+<code>embed()</code> actually has texts to embed, not at startup. With the
+content-addressed cache above, a startup that finds every chunk hash
+already in the cache (the common case — nothing in the vault changed
+since the last run) never loads the model at all.</p>
+<p>To keep the <em>first</em> search fast anyway, the server kicks off a background
+<code>warmModel()</code> once the transport is open and the freshness check has
+finished, so that search does not pay the ~500ms cold start. The warm-up
+is gated by the optional <code>warm_embeddings</code> flag in <code>.daftari/config.yaml</code>
+(default <code>true</code>); set it to <code>false</code> for read-only roles that never embed,
+or for low-memory deployments where the ~100MB model footprint is
+unwelcome. A warm-up failure (no network on first run, model download
+blocked) is logged but never crashes the server — the next <code>embed()</code> call
+retries.</p>
+<p>Embeddings are stored in a separate, <strong>content-addressed</strong> <code>embeddings</code>
+table keyed by <code>(content_hash, model)</code>, with a <code>dim</code> column recording the
+vector dimension as defense-in-depth against a corrupt or cross-provider
+mix. A <code>chunks</code> row carries the <code>sha256</code> of its text and joins to the
+<code>embeddings</code> table for the current model. The consequence is the key
+idea: an embedding is the property of a chunk's <em>text</em>, not of a file path
+or its mtime.</p>
+<p>That property is what makes reindexing cheap. A reindex hashes every
+chunk, asks the cache which hashes already have a row for the current
+model, and only embeds the misses — so its cost scales with the number of
+<em>changed chunks</em>, not the size of the vault. Edit one paragraph and you
+re-embed one chunk; rename a file and you re-embed zero; move a paragraph
+verbatim to another file and you re-embed zero. (The first reindex after a
+schema bump finds an empty cache, so it pays a one-time full embed; every
+reindex after that is incremental.)</p>
+<p>Two housekeeping properties keep the cache honest over time. After writing
+chunks, the reindex runs an internal <code>vault_gc</code> step that drops embeddings
+rows whose <code>content_hash</code> is no longer referenced by any chunk, so orphans
+don't accumulate across edits. And the composite primary key on
+<code>(content_hash, model)</code> is deliberate: a future model migration can keep
+both the old and new model's embeddings present under the same hash, so a
+roll-forward never has to clear the cache first.</p>
+</li>
+<li>
+<p><strong>SQLite lock store</strong> (<code>.daftari/locks.db</code>). Holds active write locks. Also
+ephemeral.</p>
+</li>
+</ul>
+<h4 id="open-question-candidates-vault_question_candidates-">Open-question candidates (<code>vault_question_candidates</code>)</h4>
+<p>A question closes only on an exact (normalized) copy of its text in some
+document's <code>questions_answered</code>. This read-only tool proposes where a reworded
+answer may live: per open question, the documents with <code>updated</code> on or after
+its earliest raising, ranked by the best cosine between the question and each
+document's title and <code>questions_answered</code> entries. <code>questions_answered</code> is
+frontmatter and never reaches the FTS or chunk tables, so the corpus is
+embedded in memory through the active provider, with no index change and no
+writes to the embeddings cache, instead of going through <code>hybridSearch</code>.
+Openness and candidates both compute from the caller's vantage; hidden
+documents are omitted with no count. Accepting a candidate stays a curator's
+edit.</p>
+<h4 id="thematic-clustering-vault_themes-">Thematic clustering (<code>vault_themes</code>)</h4>
+<p><code>vault_themes</code> reads the existing <code>chunks</code> / <code>embeddings</code> tables — no new
+storage, no schema change. The unit of clustering is the <strong>document</strong>, not
+the chunk: for each document in scope the tool gathers its chunk
+embeddings (the same <code>chunks → embeddings</code> join the search path uses),
+<strong>mean-pools</strong> them into one 384-dimension vector, and L2-normalises so
+the result lives on the unit sphere (cosine distance reduces to Euclidean
+distance there). A document with no embedded chunks is excluded and
+counted in <code>skippedDocuments</code>. Pooling collapses ~44K chunk vectors to
+~3.5K document vectors, which makes every downstream algorithm — including
+the O(n²) silhouette — tractable on the full set with no sampling.</p>
+<p>Clustering is hand-rolled <strong>k-means</strong> (k-means++ initialisation, Lloyd's
+iterations) driven by a fixed-seed mulberry32 RNG so the same vault
+produces the same themes across runs. By default the tool sweeps k ∈ {10,
+15, 20, 25} and picks the k with the best mean silhouette; passing an
+explicit <code>k</code> skips the sweep. Candidate k values are clamped to the
+clusterable document count, so a tiny vault degrades gracefully rather
+than crashing.</p>
+<p>Each theme reports a heuristic <strong>label</strong> derived from TF-IDF over the
+cluster's document titles and tags — no LLM call — with a fallback to the
+most common tags. The per-theme <strong><code>coherence</code></strong> value is the mean pairwise
+cosine similarity inside the cluster (distinct from the silhouette score
+used to pick k). <strong><code>representativeDocs</code></strong> are the documents nearest the
+cluster centroid; <strong><code>relatedTags</code></strong> are the most frequent tags. Themes are
+sorted by <code>documentCount</code> desc.</p>
+<p>v1's partition is one-doc-one-theme: each document's <code>documentCount</code>
+contribution lives in exactly one cluster (its pooled centroid). That hard
+partition hides the cross-cutting documents — the ones that genuinely belong
+to two themes at once.</p>
+<p>To surface them without breaking the partition, each theme also reports
+<strong><code>secondaryDocs</code></strong>: documents whose primary cluster is elsewhere but whose
+pooled vector is close enough to this theme's centroid (within a similarity
+delta of the primary alignment, above an absolute floor, capped per doc) that
+the doc plausibly belongs here too. This is soft reporting layered on a hard
+partition; it does not change <code>documentCount</code>. Density-aware HDBSCAN, true
+multi-theme membership (where a doc's chunks live in genuinely different topic
+regions), a seeded-search / coverage mode, and LLM-generated labels are all
+deferred.</p>
+<p><code>coherence</code> is <code>null</code> for singleton clusters — a one-doc cluster has no
+pairs to average, and reporting 1.0 would falsely imply tightness. For
+multi-doc clusters it is the mean pairwise cosine similarity inside the
+cluster, distinct from the silhouette score used to pick k.</p>
+<h4 id="reactive-indexing">Reactive indexing</h4>
+<p>The index is kept in sync with the markdown files at write time, not just at
+startup. The write-path tools (<code>vault_write</code>, <code>vault_patch</code>, <code>vault_append</code>,
+<code>vault_promote</code>, <code>vault_deprecate</code>) call <code>indexDocument()</code> in-process after
+each successful write, and a <code>chokidar</code> watcher runs over the vault root for
+<strong>out-of-band</strong> edits — an editor save, a sync engine pull, a scripted
+writer. The watcher is on by default; set <code>watch: false</code> in
+<code>.daftari/config.yaml</code> to disable it for read-only or batch-script
+environments.</p>
+<p><code>ignore</code> in <code>.daftari/config.yaml</code> lists paths or globs that are not vault
+documents. <code>listFiles</code> applies it, so status, lint, search and every other
+walker inherit it; the watcher skips those paths and write tools refuse them.
+<code>daftari interview ask</code> refuses too, before the first question. <code>okf import</code>
+and <code>import langgraph-store</code> skip ignored targets and report them, so the rest
+of the batch still lands. Reading one by exact path still works, under RBAC. Adding an entry changes the
+startup manifest, so already-indexed files drop out at the next start or
+<code>vault_reindex</code>. Sync backends are unaffected: they copy the working tree.</p>
+<p>Events are debounced per-path with a 500ms window: an editor's atomic-rename
+save burst (write temp, rename onto target, delete temp) coalesces into a
+single <code>indexDocument()</code> call for that file. <code>unlink</code> events re-stat the
+path before deleting, so the phantom <code>unlink</code> + <code>add</code> pairs FSEvents
+(macOS), iCloud, and Dropbox emit during atomic-rename saves are treated as
+a change rather than a delete. On a confirmed delete the document and its
+chunks are evicted from the index <em>and</em> the path is removed from the
+freshness manifest — so the next startup's manifest-vs-disk check does not
+see the missing entry as drift.</p>
+<p>Daftari's own writes are suppressed from the watcher path: after a
+write-path tool's in-process <code>indexDocument()</code> returns, the absolute path
+is added to a short-lived "self-write" set, and the watcher silently drops
+the chokidar event that follows. Without this the file would be indexed
+twice.</p>
+<p>The startup freshness check (#36 — manifest mtimes vs. disk) remains as
+the reconciliation backstop: if the watcher drops events (chokidar /
+FSEvents are not 100% reliable on large vaults), the next startup catches
+the drift and triggers a full reindex.</p>
+<p>Which is the promise from the top of this layer, now earned: the markdown files
+are the single source of truth, and everything in this section — the FTS5
+tables, the vectors, the watcher's bookkeeping — is a cache the markdown can
+regenerate. Throw the <code>.db</code> files away and rebuild; nothing of meaning is lost.</p>
+<p><strong>Path confinement.</strong> Every vault path resolves through <code>realpath</code>'d
+canonicalization before any read or write, and a resolved path that
+escapes the realpath'd vault root is rejected. A symlinked file cannot
+read or write outside the vault, even when the vault itself sits under a
+symlinked parent.</p>
+<p><strong>Report, don't coerce.</strong> <code>reindexVault</code> no longer launders schema-invalid
+frontmatter into defaults. <code>ReindexResult.invalidFrontmatter</code> lists every
+document that was indexed but whose frontmatter violated the schema (and was
+indexed against coerced defaults), and <code>ReindexResult.skipped</code> reports files
+that could not be indexed at all. The markdown remains the source of truth;
+<code>vault_lint</code> is the repair path.</p>
+<p>Dates are the one place this gets subtle. A <code>created</code> / <code>updated</code> value that
+isn't strict ISO <code>YYYY-MM-DD</code> is normalized <em>at the index boundary</em>
+(<code>2026-3-1</code> → <code>2026-03-01</code>), or stored as the empty string when unrecoverable,
+so date arithmetic in search and lint can't throw on poisoned input. The source
+file is still preserved verbatim — the normalization lives in the index, not on
+disk — honoring the non-destructive write invariant.</p>
+<h4 id="adoption">Adoption</h4>
+<p>An existing wiki rarely arrives with Daftari's frontmatter already in place
+— or with its own git history, or living under a sync-friendly filesystem.
+Four adoption surfaces address those, all CLI-only because adoption is a
+one-time operator act, not something an agent should reach for
+mid-conversation:</p>
+<p><strong><code>daftari schema infer</code> / <code>daftari schema diff</code></strong> inspect an unfamiliar
+vault before any migration writes. Both commands read raw YAML frontmatter in a
+single vault walk (optionally restricted to a vault-confined <code>--scope</code>) and
+never create index, config, or markdown state. <code>infer</code> reports every observed
+key with occurrence/prevalence, observed types, a bounded example set, distinct
+value cardinality, and a conservative enum-like signal. Distinct tracking caps
+at 50 values and says when it was capped, so unique IDs and titles cannot grow
+the report without bound. Documents that cannot be read or parsed are named as
+skipped evidence rather than silently disappearing or aborting the rest of the
+advisory scan. The vault and an explicit scope must exist as directories;
+real-path confinement keeps symlink targets inside that scope, and canonical
+paths deduplicate aliases to the same document.</p>
+<p><code>diff</code> compares the same observations with built-ins plus
+<code>schema_extensions</code>. It reports undeclared fields only after an explicit
+evidence threshold (<code>--min-occurrences</code>, default 2), while near-miss names such
+as <code>state</code> versus <code>status</code> remain visible even below that threshold because a
+one-document typo is still actionable. It also reports declared extensions
+with no non-null observations and aggregates observed type/enum/pattern drift
+with offending counts, at most five stable problem categories, and up to five
+path/value examples. Reports say when additional problem categories were
+omitted. Recursive YAML aliases, non-finite numbers, and oversized structures
+are converted to bounded, JSON-safe evidence before rendering. Missing required
+values are not mislabeled as observed-value drift; an extension that is absent
+or only null is instead reported as unused. Human-readable Markdown is the
+default, and <code>--json</code> emits the same deterministic evidence for automation.</p>
+<p><strong><code>daftari backfill</code></strong> adopts a wiki without a manual migration sprint: it
+walks the vault and derives frontmatter defaults <strong>deterministically</strong> —
+no LLM calls — from git history and body conventions. <code>title</code> comes from
+the first H1 (else the filename); <code>created</code> / <code>updated</code> / <code>updated_by</code>
+from git (<code>--diff-filter=A</code> first-add, last commit, author mapped through
+an optional <code>backfill.identity_map</code> in <code>.daftari/config.yaml</code>);
+<code>collection</code> from the parent folder; and <code>status: canonical</code> /
+<code>confidence: medium</code> / <code>provenance: direct</code> / <code>domain: accumulation</code> as
+suggested defaults — never asserted, ratified by a human.</p>
+<p>It is a two-step plan/apply, and the asymmetry is deliberate.
+<code>daftari backfill --plan [--scope &#x3C;folder>]</code> derives proposals and stages them to
+a transient <code>.daftari/backfill-plan.jsonl</code>, modifying no markdown.
+<code>daftari backfill --apply --scope &#x3C;folder> [--yes]</code> writes one folder's proposals
+and commits them in a single commit (honoring <code>auto_commit</code>).</p>
+<p>The guard rails matter here. <code>--scope</code> is <strong>required on apply</strong>, so a
+whole-vault rewrite can never happen by accident. The plan file is never staged
+or committed — the apply commit is the durable audit trail. Existing frontmatter
+is preserved field-by-field (see
+<a href="#non-destructive-frontmatter-writes">Non-destructive frontmatter writes</a>), and a
+doc whose frontmatter already validates is reported conformant and skipped.</p>
+<p><strong><code>daftari import obsidian &#x3C;vault></code></strong> is an Obsidian-aware wrapper over
+<code>backfill</code>. It harvests inline <code>#tags</code> from the document body into the
+canonical <code>tags</code> field, maps Web Clipper's <code>source</code> key onto <code>sources[]</code>,
+normalizes ISO-datetime <code>created</code>/<code>updated</code> (as Obsidian and its plugins
+write them) to the schema's strict <code>YYYY-MM-DD</code>, preserves all other
+existing and custom frontmatter, and leaves wikilinks untouched (Daftari
+already resolves them). <code>listFiles</code> explicitly excludes <code>.obsidian/</code> and
+<code>.trash/</code> so plugin state does not leak into the index. On a non-git
+vault it announces it will <code>git init</code> before doing anything, and
+scaffolds the <code>.daftari/*</code> gitignore rules on apply.</p>
+<p><strong><code>git_dir</code> config / <code>--external-git-dir</code>.</strong> A cloud-synced vault
+(iCloud, Dropbox, OneDrive) needs version history without a churning
+<code>.git/</code> inside the sync folder. The <code>git_dir</code> key in
+<code>.daftari/config.yaml</code> — and the <code>daftari import … --external-git-dir[=path]</code>
+flag, which writes it for you on apply — keeps the vault's git data
+outside the sync root via <code>git init --separate-git-dir</code>. The sentinel
+value <code>external</code> derives a per-vault path under the platform data home;
+an explicit path is also accepted. Auto-commit and all other write-path
+git callers honor the resolved <code>gitDir</code>. History is per-device by design.</p>
+<p><strong>Field-name collisions.</strong> A wiki that predates Daftari often uses one of the
+reserved enum field names — <code>status</code>, <code>confidence</code>, <code>domain</code>, <code>provenance</code> — with
+its own vocabulary (<code>status: ACTIVE</code>, <code>domain: Architecture</code>). Backfill preserves
+the author's value rather than laundering it into a Daftari default, then <em>detects
+the collision</em>: a present built-in enum field whose value is outside that field's
+enum.</p>
+<p>The plan/apply split makes the collision visible before it bites. <code>--plan</code> lists
+every collision (<code>path · field: value</code>) and reports per-scope <strong>coverage</strong> — how
+many docs will catalog cleanly versus be blocked — so the operator sees the cost
+before applying. <code>--apply</code> then skips a colliding doc whole (the apply guard
+rejects the preserved out-of-enum value) with a rename-guidance message, leaving
+the file untouched on disk; the coverage report is what keeps a mostly-colliding
+folder from looking silently cataloged.</p>
+<p>Resolving a collision is the operator's call: rename the field (<code>status</code> →
+<code>wiki_status</code>), and on re-run the old value rides along as a preserved custom
+field while Daftari's built-in <code>status</code> takes its default. This is the missing
+<em>semantic</em> safety check that complements the field-by-field preservation above —
+the bytes are safe, and now the <em>meaning</em> is too.</p>
+<h3 id="layer-2-acl-multi-tenant-access-control">Layer 2 — ACL (multi-tenant access control)</h3>
+<p>Most systems answer "who are you?" with a login. Daftari refuses the question.
+There is no user database, no password, no session — because identity here isn't
+a thing the caller proves, it's a decision the operator makes at startup. You
+launch the server <em>as</em> a role, and that role governs every tool call for the
+life of the process. Access control is the first thing a call hits after it
+arrives, and it is the one layer a read cannot skip.</p>
+<p>RBAC is config-driven. <code>.daftari/config.yaml</code> declares named roles and their
+per-collection <code>read</code> / <code>write</code> permissions plus two verdict grants: <code>promote</code>
+(draft → canonical; the only grant that can set <code>canonical</code> on a new or
+non-canonical document, through <code>vault_promote</code>, <code>vault_write</code>, <code>vault_merge</code>,
+or a ratified write/merge — under ratify it is the ratifier's grant that
+counts; it is equally required to move a document out of <code>canonical</code>, through
+<code>vault_deprecate</code>, <code>vault_supersede</code>, <code>vault_merge</code>, a <code>vault_write</code> status
+change, <code>vault_unsupersede</code>, or their ratified forms) and <code>ratify</code> (§11.6 — approve/reject staged actions and
+contest derives_from edges; the curation-verdict tier). The server is started
+with <code>--user</code> and <code>--role</code>. There is no user-management system to administer:
+the policy lives in one file and the identity lives in one flag.</p>
+<p>An <strong>agent principal</strong> is just a role (§11.6): the future consolidation loop
+runs as, e.g., <code>--user agent:curation-loop --role curation-loop</code> against a role
+that can read and write but deliberately not ratify — the loop proposes, humans
+ratify. When the server runs with an access context, every write's provenance
+entry (and shadow record) carries <code>principal: &#x3C;user></code> — the <em>authenticated</em>
+identity — alongside the caller-supplied <code>agent</code> claim, so loop actions are
+attributable as ground truth, not assertion.</p>
+<p>On stdio a missing <code>--role</code> uses the configured <code>default_role</code> (<code>admin</code> in
+a fresh <code>--init</code> vault). Without a default, or when the selected role is
+unknown, the process has <strong>guest</strong> permissions and no collection access.
+HTTP uses its own authentication settings. A malformed
+config makes the server refuse to start: a permission layer that silently loads
+a broken policy is worse than one that won't boot.</p>
+<p><strong>Reads are gated end-to-end.</strong> Search results filter out hits in
+collections the role cannot read <em>before</em> any post-processing runs (so a
+coverage pull or current-source resolution never surfaces content from a
+denied collection). <code>vault_provenance</code> is gated on <code>canRead</code> for the
+target's collection: the provenance log carries a <code>frontmatter_diff</code> for
+every write, and reading that log on an unreadable doc would leak field
+content. <code>vault_ratify</code> and <code>vault_edge_contest</code> require the explicit
+<code>ratify</code> grant; a role can write but not issue curation verdicts.</p>
+<h3 id="layer-3-write-safety">Layer 3 — Write safety</h3>
+<p>Here is the assumption every storage system makes without saying it: that a
+write is a <em>moment</em>. You had the file, you changed it, done. But when several
+agents share one vault, a write isn't a moment — it's an interval, and other
+writers live inside it. Layer 3, the first half of the moat, exists to make that
+interval safe and attributable. Note what it does <strong>not</strong> do: it does not
+orchestrate the writers, and it does not merge them. Safety is not coordination,
+and conflating the two is how you end up building a workflow engine you never
+meant to build.</p>
+<p>Three mechanisms, in order of how much they matter:</p>
+<ul>
+<li><strong>File-level write locks</strong>, SQLite-backed, with a 60-second TTL. A writer
+acquires the lock for one file; a competing writer fails cleanly with a
+"locked" error rather than corrupting the file. An expired lock is released
+automatically, so a crashed writer cannot wedge the vault. This is a safety
+mechanism — single-writer-per-file — not a coordination protocol.</li>
+<li><strong>Auto-commit.</strong> Every successful write is committed to git, authored by the
+authenticated principal when an access context exists (the free-text <code>agent</code>
+claim is advisory and survives as a <code>Daftari-Agent</code> trailer), else by the
+acting agent. The history <em>is</em> complete and attributable without anyone
+having to remember to commit. Vaults that set <code>auto_commit: false</code> skip this
+step — the write is still durable and provenance-logged, but the caller owns
+git (useful when the vault is a subdirectory of a larger repo with its own
+branching and PR workflow).</li>
+<li><strong>Provenance log.</strong> Beyond git, each mutation is appended to a structured
+provenance log: which tool, which agent, which file, what changed in the
+frontmatter. <code>vault_provenance</code> reads it back.</li>
+</ul>
+<p>The locks are table stakes — single-writer safety is the floor, not the moat.
+What is genuinely differentiated is the second and third together: <strong>a complete,
+attributable history of who changed what, produced without anyone having to
+remember to record it.</strong> That is the same idea as
+<a href="https://www.waglesworld.com/blog/trust-is-a-ledger-not-a-feeling-rethinking-control-in-agentic-ai">trust is a ledger, not a feeling</a> —
+you don't earn trust by being careful, you earn it by leaving a record that
+survives whether you were careful or not.</p>
+<p><strong>Stage-time write gate.</strong> <code>vault_stage_action</code> is the producer side of
+the staged-action queue (see Layer 4), and the proposal itself is a
+write-shaped act — it sits in the queue until a human ratifies it. The
+producer is therefore gated on the role's <code>write</code> permission for the
+target's collection, not just on read access, so a read-only role can
+never even <em>propose</em> a change for someone else to approve. The matching
+write tool re-checks <code>canWrite</code> / <code>canPromote</code> again at dispatch, but
+the front-gate keeps malicious or buggy proposals from sitting in the
+queue for 14 days.</p>
+<h4 id="known-limitations">Known limitations</h4>
+<p>The locking is deliberately minimal, and it is worth being precise about what
+it does <em>not</em> do:</p>
+<ul>
+<li><strong>No queuing.</strong> Two agents targeting the same file inside the 60-second lock
+window do not take turns. The first acquires the lock; the second fails
+immediately with a "locked" error. There is no wait-and-retry.</li>
+<li><strong>No merge.</strong> Concurrent edits to one document are never reconciled. The
+losing writer must re-read the (now-changed) file and decide what to do —
+Daftari does not merge their changes.</li>
+<li><strong>Per-file granularity.</strong> The lock protects one file. A write that logically
+spans several documents is not atomic across them.</li>
+<li><strong>Commit-chain queue time counts against the lease TTL.</strong> <code>withCommitLock</code>
+(<code>src/utils/git.ts</code>) serializes every commit to one vault through a per-vault,
+in-process promise chain, so two writers' add/commit sequences can never
+interleave (see "Auto-commit" above). But a write's file lease is acquired
+<em>before</em> its commit enters that chain and held until commit returns — so
+time spent waiting in the queue counts against the 60-second TTL just like
+time spent doing the write's own git work. Under extreme queue depth, a
+request queued far enough back can have its lease expire before its commit
+even runs. Two things bound the exposure today, and one is new here: the
+lock above never queues two writers on the <em>same</em> file — the second fails
+fast instead of waiting — so the chain's depth tracks genuinely concurrent
+writes to <em>different</em> files, not repeated contention on one; and every
+commit is pathspec-scoped to its own paths, so a commit that lands late can
+never sweep up, or misattribute, a file some other request wrote. New in
+this pass: every git subprocess on the commit path is now bounded by a
+timeout (60s default; see <code>commit()</code> in <code>src/utils/git.ts</code>), so a single
+hung git call — a stuck hook, a credential prompt, an external
+<code>.git/index.lock</code> — can no longer wedge the chain indefinitely and multiply
+every queued request's exposure. Restructuring lease/commit ordering so
+queue time stops counting against the TTL is a deliberately deferred design
+question, not addressed here.</li>
+</ul>
+<p>This is sufficient for the common case — agents usually write to different
+documents — and it guarantees no write ever corrupts a file. But the lock
+alone does not catch a <strong>stale write</strong>: an agent that reads a document, then
+writes it after another agent changed it in between, never held the lock at
+the same time as that other agent.</p>
+<h4 id="two-locks-two-jobs">Two locks, two jobs</h4>
+<p>Daftari has two independent locking mechanisms and it is worth being precise
+about which does what. <code>.daftari/process.lock</code> (<code>src/lifecycle/lock.ts</code>) is
+single-process <strong>admission control</strong>: it decides which one daftari process
+may hold a vault at all (see the stdio/serve precedence matrix in
+CLAUDE.md). <code>.daftari/locks.db</code> (<code>src/access/locks.ts</code>), described above, is
+the per-mutation <strong>file lease</strong>: a 60-second-TTL, fail-fast lock on one path,
+taken only around a write and never on a read. Its holders are minted fresh
+per mutation attempt (<code>pid:uuid:agent</code>, <code>mintLeaseHolder</code>), not the raw agent
+string, so two overlapping mutations from the same agent on the same path
+never false-share a lock as a same-holder re-acquire. The tension log
+(<code>.daftari/tensions.jsonl</code>) is a shared file outside the per-document lease
+space, so its own read-modify-write is leased under the reserved
+<code>__tensions__</code> key using the same mechanism.</p>
+<p>Multi-user writes are expected to happen through one <code>daftari serve</code> process
+with per-request identity — the stdio-finds-a-live-serve-holder refusal is
+the router toward that topology, not an obstacle to route around. Writing to
+one vault from multiple concurrent <em>processes</em> is out of scope by design; see
+the 2026-08-08 multi-user contested-beliefs slice 3 design pass for the full
+bill of materials.</p>
+<p><strong>Optimistic concurrency</strong> closes that gap. <code>vault_read</code> returns a <code>version</code>
+token — the SHA-256 of the file as read, frontmatter included. Every write
+tool (<code>vault_write</code>, <code>vault_patch</code>, <code>vault_append</code>, <code>vault_promote</code>,
+<code>vault_deprecate</code>) accepts an optional <code>base_version</code>. When supplied, the server re-hashes the
+file <em>inside the write lock</em> and, if the hash no longer matches, rejects the
+write with a <code>stale write:</code> error — nothing is written, committed, or
+indexed, and a <code>rejected_stale</code> entry is appended to the provenance log.
+Omitting <code>base_version</code> preserves last-write-wins behavior, so the check is
+fully backward compatible.</p>
+<p>One caveat: the in-lock hash only synchronizes Daftari writers. A non-Daftari
+process editing the file directly can still race the check between the hash
+and the write — acceptable, because the lock only ever coordinated Daftari
+writers in the first place.</p>
+<h4 id="non-destructive-frontmatter-writes">Non-destructive frontmatter writes</h4>
+<p>A write must never silently drop metadata the caller did not mention. This is a
+data-loss property, not a convenience — the lock and the version check protect a
+file's <em>bytes</em>, but neither stops a well-formed write from erasing a frontmatter
+field the payload simply omitted. Two layers enforce non-destructiveness:</p>
+<ul>
+<li><strong>Serialization preserves the unknown.</strong> <code>serializeDocument</code> writes every
+field a document carries — built-ins, declared schema extensions, <em>and</em> any
+undeclared custom key — with undeclared keys emitted last in their original
+insertion order, untyped. Round-tripping a document never strips a field just
+because the schema doesn't know about it. Because <code>vault_append</code>,
+<code>vault_promote</code>, <code>vault_deprecate</code>, and <code>daftari backfill</code> all serialize from
+the file's <em>own</em> parsed frontmatter, this single property makes all of them
+non-destructive.</li>
+<li><strong><code>vault_write</code> merges on update.</strong> The update path merges the existing
+document's parsed frontmatter <em>under</em> the payload: every existing field is
+preserved, the payload wins per key, and an explicit <code>null</code> in the payload
+removes a key — deletion is opt-in, never a side effect of omission. The
+create path is unchanged. As hardening, <code>vault_write</code> refuses to overwrite an
+existing file whose frontmatter cannot be parsed, rather than treating it as a
+create and clobbering it (the same field-loss class, by another route).</li>
+</ul>
+<p>The motivating incident: before this was enforced, a single <code>daftari backfill</code>
+run dropped fields across 197 files, because the update path serialized the
+payload's frontmatter wholesale instead of merging it over the file's. The
+property above is what makes the lifecycle's "existing frontmatter is preserved
+field-by-field" promise actually hold.</p>
+<h3 id="layer-4-curation">Layer 4 — Curation</h3>
+<p>This is the hard job from the opening, and the second half of the moat. Storing
+knowledge is easy; keeping a growing vault <em>coherent</em> — keeping it from rotting
+quietly while it still looks fine — is the real problem. The instinct is to have
+the system fix the rot itself: notice a stale fact, update it; notice a
+contradiction, resolve it. Daftari refuses that instinct on purpose. The
+curation engine is deliberately <strong>advisory</strong> — it surfaces problems and never
+auto-fixes. It is the difference between a smoke detector and a sprinkler: one
+tells you something is wrong, the other acts on that judgment for you, and you
+do not want software making the second kind of call about what your knowledge
+<em>means</em>.</p>
+<p>Three of its concerns are simple enough to state in a line:</p>
+<ul>
+<li><strong>Staleness.</strong> Each document has a <code>ttl_days</code>. Past it, the document is
+flagged stale with a decay score. Stale does not mean deleted — it means "a
+human or agent should re-verify this." A <code>series</code> of dated snapshots is judged
+on its newest member only, so old snapshots do not stay flagged forever.</li>
+<li><strong>Lint.</strong> <code>vault_lint</code> runs cross-vault checks and produces a report.
+The originals: stale files, orphans, old drafts, stagnant low-confidence
+files, deprecated-but-still-linked, and questions raised but unanswered
+anywhere in the vault. Since joined by tier demotions, the tier 0 referential
+checks (broken source refs, lifecycle conflicts, schema conformance, domain
+leaks), valid-time conflicts, and advisory source verifiability. Explicit
+<code>distill:</code> breadcrumbs are labeled born-unverifiable on read and lint;
+access-controlled lint and board surfaces run <code>repo:</code> metadata checks only
+for roles with <code>verify_repo_sources: true</code>, because vault collection reads do
+not grant visibility into the wider <code>repo_root</code>. The authoritative list is
+<code>LINT_CHECKS</code> in <code>src/curation/lint.ts</code>; the tool's <code>filter</code> enum reads it directly. The
+<code>content</code>-channel summary honors an optional <code>lint_voice</code> key in
+<code>.daftari/config.yaml</code> (<code>plain</code>, the default, or <code>ledger_keeper</code> for the
+ledger-keeper register); it re-words the same findings without touching the
+structured output. A separate <code>compiledEdgeCoverage</code> monitor reports whether
+the caller-readable document set has no, partial, or complete mechanically
+observed <code>consumes</code> coverage. It is not a freshness verdict: an absent,
+machine-local <code>consumes.jsonl</code> is named as no data instead of silently
+resembling an all-current graph.</li>
+<li><strong>Lifecycle.</strong> The <code>draft → canonical → deprecated / superseded</code> status
+progression. <code>vault_promote</code> and <code>vault_deprecate</code> move documents along it;
+promotion is gated on complete frontmatter and the <code>promote</code> permission.</li>
+</ul>
+<p>The other three are where the curation engine does its real thinking, and each
+earns its own section below.</p>
+<h4 id="tensions">Tensions</h4>
+<p>When two documents contradict each other, <code>vault_tension_log</code> records the
+contradiction — both sources, both claims — with status <code>unresolved</code>. It
+records; it does not resolve. That refusal is the whole point: a contradiction
+is information, and a system that quietly picks a winner destroys it.</p>
+<p>Every entry carries a <code>kind</code> — <code>temporal</code>, <code>factual</code>, <code>interpretive</code>, or
+<code>unspecified</code> for legacy entries — and closure is a deliberate act via
+<code>vault_tension_resolve</code>, which attaches a <code>resolution</code> block of its own kind
+(<code>superseded</code>, <code>corrected</code>, <code>accepted</code>, or <code>invalid</code>). One resolution is
+special. An <code>accepted</code> tension marks a <em>deliberately persistent</em> disagreement —
+it stays in the log as a stable, acknowledged feature of the vault rather than a
+defect to clear. <code>vault_lint</code> reports the distribution by kind, by resolution
+kind, and the stable-acknowledged count.</p>
+<p>Unresolved tensions also carry an <strong>aging tier</strong> derived from their logged date:
+Fresh (≤30d), Aging (31–90d), Stale (>90d). A stale tension gets kind-specific
+lint copy, because the right next move depends on the kind — the temporal smell
+is "deprecate the older doc," the factual smell is "investigate," the
+interpretive smell is "decide explicitly" (<code>accepted</code> vs <code>invalid</code>). Legacy
+<code>unspecified</code> entries and <code>accepted</code> resolutions are excluded from aging by
+design; neither is a defect waiting to be cleared.</p>
+<p>Tensions rarely stay isolated, so two tools look at them in aggregate.
+<code>vault_tension_clusters</code> computes connected components over the live tension
+graph (unresolved, non-accepted edges only). Cluster IDs are content-addressed —
+the first 8 hex chars of <code>sha256(canonical-sorted member paths)</code> — so identical
+membership always renders the identical id across runs, and any membership
+change produces a fresh id by construction. <code>vault_lint</code> reports the cluster
+count and the max cluster size, and flags clusters that are large (>5 docs, a
+composability smell) or aged (oldest tension >90 days, tech debt).</p>
+<p><code>vault_tension_blast</code> then computes the <strong>blast radius</strong> of a contested doc or
+cluster — the transitive closure of downstream docs that cite or link a
+contested node — across two confidence channels. <code>primary_blast</code> counts docs
+reached via the frontmatter <code>sources</code> edge (authoritative provenance);
+<code>advisory_blast</code> counts docs reached only via in-vault markdown links
+(suggestive). <code>superseded_by</code> is deliberately <em>not</em> a blast edge: the doc that
+supersedes a contested doc is its replacement, not an inheritor of its problem.</p>
+<h4 id="staged-actions">Staged actions</h4>
+<p>A persistent queue of <em>proposed</em> vault changes awaiting human ratification — the
+"always-stage, never auto-apply" tier that lets a background curation loop
+suggest changes without ever enacting them.</p>
+<p>The queue has two ends. <code>vault_stage_action</code> is the producer (normally the loop,
+exposed for testing and future callers): it records a proposed <code>promote</code> /
+<code>deprecate</code> / <code>supersede</code> / <code>merge</code> / <code>confidence-up</code> with a rationale, a
+proposed diff, and a TTL (default 14 days). <code>vault_ratify</code> is the consumer: a
+human <code>approve</code>s or <code>reject</code>s one pending action. On approve it dispatches to the
+matching write tool, which auto-commits — <code>promote</code> → <code>vault_promote</code>,
+<code>deprecate</code> → <code>vault_deprecate</code>, <code>supersede</code> → <code>vault_supersede</code>,
+<code>unsupersede</code> → <code>vault_unsupersede</code>, <code>confidence-up</code> → <code>vault_set_confidence</code>, <code>merge</code> → <code>vault_merge</code> (the §11.4
+write tools). A dispatch failure, including a malformed proposed diff, leaves the
+action pending so it can be retried. (The legacy <code>ratified-pending-tool</code> status,
+from before §11.4 wired up the last three tools, is no longer produced.)</p>
+<p>Storage mirrors the rest of Daftari: an append-only canonical log at
+<code>.daftari/staged-actions.jsonl</code> is the source of truth, with a derived
+<code>staged_actions</code> table in the ephemeral index rebuilt from it. <code>vault_lint</code>
+surfaces pending actions soonest-to-expire first and expires past-TTL ones as a
+housekeeping sweep on each run — the queue can grow stale, but it never grows
+unbounded.</p>
+<p><strong>One decision per action.</strong> An approve takes tens of milliseconds (gates, the
+dispatched write, its commit), so two decisions on one action used to race:
+approve and reject could both succeed, and two approves could apply a write
+twice. Every decision now runs as the only decider of its action — approve,
+reject, the expiry sweep, and the interrupted-approval resolution below. Inside
+a process, decisions on one action queue on an in-process chain; a queued
+caller re-reads the status when its turn comes, so the loser of a race gets
+"not pending". Across processes, the decider holds a <code>.daftari/locks.db</code> lease
+on the action (<code>__staged_action__:&#x3C;id></code>, the usual 60s TTL); a second process
+finding it held is refused ("being decided by another process") rather than
+made to wait, and the sweep skips that action until its next run. Under all of
+that, the log append itself re-checks the collapsed status and refuses to
+record a decision over anything but the status it expects, so the log stays
+single-disposition even for a writer that skipped the lock. <code>daftari distill --review --yes</code> and <code>daftari distill --propose</code> are the batch writers outside
+the servers; each stages or ratifies only while holding the vault process lock
+(mode <code>cli</code>), refuses with exit 6 when a live serve or stdio session holds the
+vault, and is never SIGTERMed by a stdio start. <code>--propose</code> takes the lock
+before extraction, so a busy vault costs no LLM calls.</p>
+<p><strong>Interrupted approvals.</strong> An approve appends an <code>applying</code> record before it
+dispatches and its terminal <code>ratified</code> record after. A dispatch that fails, a
+shadow-mode dispatch, and a stale write each append a record that returns the
+action to <code>pending</code>, so a retry works as before. If the process dies between
+the write and the terminal record, the action stays <code>applying</code>. That status
+means "the write may or may not have landed": approve refuses it (it could
+apply twice), reject refuses it (it could stand over a landed write), the
+expiry sweep leaves it alone, and <code>vault_lint</code> lists it first with
+<code>interrupted: true</code>. A human inspects the target (<code>vault_read</code>,
+<code>vault_provenance</code>, <code>git log</code>) and calls <code>vault_ratify</code> with
+<code>resolve_interrupted: "landed"</code> — recorded as ratified, nothing re-applied — or
+<code>"not-landed"</code>, which returns it to <code>pending</code> to approve or reject again.
+"Landed" is checked, not taken on faith. The target must be on disk, and for an
+action that carries the content it writes (<code>write</code>, <code>merge</code>) its body must
+match the proposed body; otherwise the resolution is refused and points at
+<code>"not-landed"</code>. A crash can also fall between the write and its git commit,
+leaving the file on disk but uncommitted; "landed" then commits every path the
+action writes that differs from <code>HEAD</code> (pathspec-scoped, so nothing else is
+swept in), authored as the approver whose write it was, under a <code>vault_ratify:</code>
+subject naming the action, before recording the decision. Vaults with
+<code>auto_commit: false</code> skip that commit. Logs written before this change have no
+<code>applying</code> records and collapse as before; a daftari that predates it reads
+<code>applying</code> as a non-pending status, so it neither re-applies nor expires the
+action. A crash during a decision leaves its lease behind, but a retry on the
+same host does not wait out the 60s TTL: each lease holder records its pid and
+a host tag (a hash of the process lock's host identity), and <code>acquireLock</code>
+purges a lease whose host tag is ours and whose pid is dead
+(<code>process.kill(pid, 0)</code> fails with ESRCH). A lease from another host, or one
+written by an older daftari without a host tag, still expires only by TTL —
+until then a retry is refused as "being decided by another process". The same
+rule frees file leases left by a crashed writer.</p>
+<h4 id="derives_from-edges">derives_from edges</h4>
+<p>The earned re-derivation graph (§11.3) is the trust substrate the consolidation
+loop's strength model reads. An edge <code>from → to</code> asserts that <code>from</code>'s content
+derives from <code>to</code>, and the governing rule is that it is <em>never declared into
+trust</em>. The first observation only seeds a zero-strength <code>candidate</code>; trust is
+earned afterward, and only by the right kind of evidence.</p>
+<p>That evidence is a <em>blind</em> re-derivation that varies a recorded axis (prompt,
+input-neighborhood, or model). Those are the independent votes (<code>k_survived</code>,
+capped) — re-reaching the same conclusion the same way doesn't count. Direction
+is decided by a temperature-0 foundational-ordering judgment elicited in <strong>both
+presentation orders</strong>, and the edge is committed directed only when the orders
+agree. An order-contested pair becomes a direction-unconfirmed pending edge and
+an interpretive tension for human adjudication. Edge keys are canonical, so a
+post-edit direction flip collapses to one symmetric edge rather than forking a
+contradictory twin.</p>
+<p>Strength is never stored as a counter. It is recomputed from the trail on every
+read, and it <em>ages</em> — halving per 90 days since the last qualifying re-test:</p>
+<p>$$S(\text{edge}) = \min(k_{\text{survived}},, K_{\max}) \times \left(\tfrac{1}{2}\right)^{\Delta t / 90\text{d}}, \qquad \Delta t = t_{\text{now}} - t_{\text{last qualifying re-test}}$$</p>
+<p>An edge is <code>trigger-bearing</code> only while $S \ge \theta$. The exponent is the whole
+argument: as $\Delta t$ grows, the half-life factor drives $S \to 0$ no matter how
+many votes the edge once earned — strength keeps <em>no</em> memory of past votes beyond
+the decaying trail, so an un-retested edge drops out on its own and entrenchment
+is structurally impossible, not merely discouraged. A replayed attestation (same
+observer, same model, same axis) counts again only after a minimum gap, so one
+caller can't pump strength in a single sitting; observations from a different
+model on the same edge in the same sitting count as an independent vote.</p>
+<p>The tools split producer from consumer the same way the staged queue does:
+<code>vault_edge_observe</code> records sightings (the producer — normally the loop);
+<code>vault_edge_contest</code> records a case-2 contradiction — the edge is revoked <em>and</em> a
+tension is logged, never a silent decrement, and only fresh observations can
+re-earn it; <code>vault_edges</code> lists edges with their live aged strength. Storage
+mirrors staged actions: an append-only log at <code>.daftari/edges.jsonl</code> is the
+source of truth, with a derived <code>derives_from_edges</code> table in the ephemeral index
+(rebuilt on reindex, materialized at startup) for the loop's traversal engine.
+Distill run receipts (provider, ZDR, cost, model, and the staging <code>runId</code> that
+joins to produced artifacts) are persisted separately to
+<code>.daftari/distill-receipts.jsonl</code> — operator-local and gitignored (an older vault
+<code>.gitignore</code> may lack the rule; <code>ensureVaultGitignore</code> appends it),
+carried by <code>daftari sync</code>, never exposed through MCP tools.</p>
+<h2 id="the-consolidation-loop">The consolidation loop</h2>
+<p>If Layer 4 is the vault noticing what needs attention, the consolidation loop is
+the vault doing something about it — the way a mind consolidates memory in sleep:
+revisit what's due, re-derive it instead of re-reading it, and let trust be
+<em>earned</em> by surviving that re-derivation rather than declared once and frozen.
+(That framing has its own essay —
+<a href="https://www.waglesworld.com/blog/compile-what-compounds-summarize-what-speculates">compile what compounds, summarize what speculates</a> —
+and the loop is the sequel it promised.)</p>
+<p><code>daftari consolidate</code> is the cortex curation loop — the autonomous half of
+the curation moat. It is a CLI subcommand, not an MCP tool: a long-running
+or cron-driven process that <em>proposes</em> changes (stages actions, seeds
+edges) while a human ratifies through the normal MCP surface. Operationally
+the loop runs as its own RBAC principal (e.g.
+<code>--user agent:curation-loop --role curation-loop</code>) with <code>write</code> but not
+<code>ratify</code>, so the §11.6 attribution model keeps every loop-authored
+artifact traceable to the authenticated identity rather than the
+caller-supplied <code>agent</code> claim.</p>
+<p>The loop shipped Stages 1–4. LLM modes now require an explicit posture:
+<code>shadow_mode: true</code> journals without applying edge writes, while
+<code>shadow_mode: false</code> permits admitted consolidation writes. The explicit live
+switch does not establish that the spec's separate Stage-5 calibration and
+broad auto-write-graduation gates have been met.</p>
+<ul>
+<li><strong>Stage 1 — scheduler.</strong> <code>--mode scan</code> computes three clocks (event /
+decay / backstop) over the <code>derives_from</code> edge store + git history and
+ranks the due work into four slices under a compute budget. Pure
+read-side, no LLM, no writes. Exit code 7 surfaces an unreachable
+event-clock baseline as a cron-alertable signal rather than a silent
+success.</li>
+<li><strong>Stage 2 — Component A (birth / revision).</strong> <code>--mode birth</code> re-derives
+each unprocessed doc's top-K embedding neighbors, judges direction via
+the both-orders foundational-ordering prompt, and emits zero-strength
+<code>candidate</code> edges (<code>vault_edge_observe</code>). <code>--mode revision</code> casts an
+M-vote panel on each due edge and decides <strong>by majority</strong>: survives
+accrues strength, fails contests once (<code>vault_edge_contest</code>), ties
+surface without churning edge state. Full top-K and per-neighbor
+verdicts are logged to <code>.daftari/{birth,revision}-trace.jsonl</code> for
+recall@K evaluation, and a <code>--report decorrelation --fixture &#x3C;path></code>
+side mode measures the elicitation prompt's direction-recovery
+accuracy against a ground-truth fixture (PASS gate ≥ 85%, exit 6 on
+fail).</li>
+<li><strong>Stage 3 — two-gate envelope.</strong> Before each edge <code>do()</code> the loop
+consults a two-gate envelope: an <strong>invariants</strong> gate (refuses to act on
+an edge whose endpoint carries an unresolved tension, missing
+provenance, or formal-stale decay) and a <strong>trust-budget</strong> gate. The
+envelope is live: its verdict is computed and journaled to
+<code>.daftari/shadow-actions.jsonl</code> as <code>decision: "admitted"</code> or
+<code>decision: "gated"</code> (with the gate and reason). In explicit shadow mode no
+edge write is applied; with explicit <code>shadow_mode: false</code>, admitted writes
+also land in the edge store. <code>vault_lint</code> surfaces a distinct
+envelope-gated view alongside the existing would-gate calibration
+section. §8 closures: a loop decision records <code>decided_by_principal</code>
+(the authenticated identity) on the staged-action / contest-tension
+it produces, and <code>vault_tension_resolve</code> is gated on <code>canRatify</code> for
+loop-authored tensions — the loop cannot close its own tensions.</li>
+<li><strong>Stage 4 — coverage/equity instrumentation.</strong> <code>vault_lint</code> reports a
+<code>coverageEquity</code> summary surfacing four budget-drift ratchets before
+any auto-write tier graduates: <strong>strength-distribution drift</strong> (edges
+split into core vs periphery by blast, with per-group strength
+quantiles and the core−periphery median gap), <strong>standing
+backstop-overdue</strong> count (edges past the 90-day max interval, computed
+without a consolidate run), <strong>action-mix drift</strong> (the cheap-link
+fraction over edge-op + live pending/ratified staged actions, excluding
+dead expired/rejected proposals), and <strong>direction-resolution</strong> (directed
+vs symmetric, with the unresolved fraction). Read-only — a monitor,
+never a target: a guard test forbids any <code>src/consolidate/</code> module from
+importing the coverage-equity module.</li>
+</ul>
+<p>Stage 2's edge writes also route through <code>shadow_mode: true</code> when the
+config sets it — every doc-write and edge-write tool becomes
+compute-but-don't-write, the would-be <code>do()</code> is journaled with its impact
+(convex blast scaling) and budget (vault-state function of the
+ratification-queue depth), and <code>vault_ratify</code> returns
+<code>applied: false, shadow: true</code> instead of recording a false <code>ratified</code>.
+When <code>shadow_mode: true</code>, this is the calibration posture: no edge write lands.
+Setting <code>shadow_mode: false</code> explicitly selects the live admitted-write path;
+that operator choice does not establish the spec's broader Stage-5 graduation.</p>
+<p>The issue-#97 calibration did <strong>not</strong> test this loop. It repeated
+<code>daftari sleep --dream tension-scan</code> at N=0/1/2/3, killed that intervention's
+difficulty-adaptive-depth hypothesis, and left the consolidate loop's own
+calibration gates untouched. The evidence ledger and reopen threshold are in
+<code>docs/superpowers/results/2026-08-23-sleep-extensions-evidence-verdict.md</code>.</p>
+<p>Advisory-by-design is the point: an agent maintains the vault, but no automated
+process silently rewrites or deletes knowledge. Live consolidation requires an
+explicit operator choice, every envelope decision is attributable and
+journaled, and actions outside the bounded consolidation tier remain staged for
+human ratification.</p>
+<h2 id="bi-temporal-validity">Bi-temporal validity</h2>
+<p>Daftari records <strong>transaction time</strong> twice over — git history, and the
+<code>created</code> / <code>updated</code> frontmatter fields. <code>daftari asof</code> reconstructs the vault
+as of a transaction time: <em>what did we believe on that date?</em></p>
+<p>Until recently it recorded <strong>valid time</strong> — when a fact is true in the world —
+nowhere. <code>ttl_days</code> looks like it fills the gap and does not. <code>computeStaleness</code>
+measures <code>now - updated</code> against a review promise; <code>ttl_days: 45</code> says "re-check
+me in 45 days", not "this price held for 45 days". Collapsing the two would be
+the same collapse-to-a-convenient-answer the rest of this architecture refuses.</p>
+<p><code>valid_from</code> / <code>valid_until</code> are the second axis: an optional, half-open,
+day-granular window on every document — <code>[valid_from, valid_until)</code>, so
+<code>valid_until</code> names the first day the claim did <em>not</em> hold. That makes a
+handoff exact rather than arithmetic: a successor's <code>valid_from</code> is its
+predecessor's <code>valid_until</code>, sharing no day. Three properties define the rest
+of the design.</p>
+<p><strong>Authored, never inferred.</strong> Nothing derives a value. Not backfill, not
+import, not the consolidation loop, not an LLM pass. The one assisted path is
+the <code>predecessor_valid_until</code> argument on the three supersession-writing tools,
+and that date
+comes from the caller — the supersession <em>event</em> is the interval boundary, so
+nothing is invented.</p>
+<p><strong>Absence is <code>unknown</code>, never "always valid."</strong> Both-null documents — which is
+every document written before the feature existed — go in a dedicated bucket
+that is never counted valid, never counted invalid, and never filtered out of
+search. Treating absent validity as "true forever" would invent exactly the
+claim the axis exists to stop the vault inventing.</p>
+<p><strong>It makes supersession auditable.</strong> A <code>superseded_by</code> edge asserts that A
+replaced B, and until there was a second axis that assertion was unfalsifiable.
+With intervals it becomes checkable: if A supersedes B while B claims validity
+through December and A claims validity from April, the vault is asserting two
+contradictory things — a deterministic lint finding rather than invisible
+incoherence.</p>
+<p>Retrieval follows the same discipline. <code>vault_search valid_at</code> annotates each
+hit with its state at a date and can foreground the chain member whose interval
+covers it. That walk is <strong>direction-monotone</strong>: supersession reachability is not
+fact identity, and since <code>vault_merge</code> points two sources at one successor, a
+walk that turned around at a merge node would foreground a sibling lineage that
+never made the claim. Two covering members at the same depth return <code>ambiguous</code>
+rather than a tiebreak.</p>
+<p>The honest limitation: valid time only answers questions about facts whose
+intervals someone authored <em>before</em> the question was asked. Every commit
+predating adoption returns <code>unknown</code>, permanently, because nothing may recover
+it. The axis buys future auditability, not retroactive recall. Design record:
+<code>docs/superpowers/specs/2026-07-26-bitemporal-validity-design.md</code>.</p>
+<h2 id="accumulation-vs-generative-domains">Accumulation vs. generative domains</h2>
+<p>All of that curation machinery — staleness, tensions, the loop — quietly assumes
+it knows <em>which</em> knowledge is worth maintaining. It doesn't, until a document
+says so. There is one assumption a knowledge store makes so quietly you never
+catch it making it: that every document wants to be true forever. Store this, it
+hears, and silently completes the sentence — <em>...as permanent fact.</em> That default
+is wrong, and it is wrong in a way no single threshold can fix, because it is
+asking one notion of memory to govern two kinds of knowledge that have nothing in
+common. Minds don't make that mistake; we carry at least two kinds of memory
+(<a href="https://www.waglesworld.com/blog/compile-what-compounds-summarize-what-speculates">the long version is here</a>).
+So every Daftari document declares a <code>domain</code>, and the distinction is
+load-bearing.</p>
+<p><strong>Accumulation domain.</strong> Knowledge that <em>compounds</em>. A competitive-intelligence
+note, a pricing breakdown, a researched comparison. Each write builds on the
+last; the document is meant to become more complete and more trustworthy over
+time. Accumulation documents are <em>compiled</em>: the agent does the synthesis once
+and writes the durable result. They are the documents that earn canonical
+status, accrue inbound links, and are cross-referenced.</p>
+<p><strong>Generative domain.</strong> Knowledge that is <em>speculative or single-shot</em>. A
+moonshot sketch, a brainstorm, a "what if" note. These are summaries, not
+compiled canon. They are expected to be provisional — the agent flags tensions
+in them but does not invest in cross-referencing or hardening them.</p>
+<p>Why the schema distinction matters: the two domains have different curation
+economics. An accumulation document that goes stale is a <em>problem</em> — it was
+supposed to stay true. A generative document that goes stale is <em>expected</em> —
+that is what speculation does. Tooling that treated both the same would either
+nag about every brainstorm or quietly trust every stale fact. The <code>domain</code>
+field lets the curation layer apply the right standard to each: hold
+accumulation knowledge to a high bar, and let generative knowledge be
+provisional without penalty.</p>
+<p>That split — compile what compounds, summarize what speculates — is the same
+idea as "compilation over retrieval", applied one level down: not just <em>whether</em>
+to compile, but <em>which knowledge is even worth compiling</em>.</p>
+<h2 id="doc-to-code-coherence">Doc-to-code coherence</h2>
+<p>So far every edge has pointed <em>inward</em> — one document at another. The last one
+points outward, at code, and it obeys the same rule: discover drift, never
+auto-rewrite it. When a doc describes code and the code moves on, that is just a
+contradiction in a wider vault — and Daftari logs it as a tension rather than
+silently editing the doc to match.</p>
+<p><code>describes</code> is a built-in optional frontmatter relationship — a string
+array of bindings, each <code>repo:path</code> or <code>repo:path::symbol</code> — that
+declares which code a doc documents. It is a first-class edge kind
+alongside <code>sources</code> and <code>superseded_by</code>, not a side channel.</p>
+<p><code>daftari audit</code> is the cross-repo coherence audit. With <code>--code-repo</code>, code
+repos join the audit as reference targets (<code>type: code</code>): indexed by path only,
+with no frontmatter parsing, no content read, and exclusion from staleness. The
+audit classifies each <code>describes</code> entry as a cross-repo edge and flags any whose
+target file is missing (<code>fail_on.broken_describes</code>, default 1).</p>
+<p>That much is free — a default audit needs no API key and makes no network calls.
+The deeper check is opt-in. A <code>--semantic</code> pass reads each resolvable binding's
+doc <em>and</em> code and judges whether the doc still describes the code (<code>coherent</code> /
+<code>drifted</code> / <code>contradicted</code> / <code>skipped</code>), and <code>--auto-tension</code> logs any drift as a
+tension in the docs vault. Every non-markdown read is guarded (size cap, binary
+sniff, strict UTF-8).</p>
+<p>The cortex quality sampler (<code>daftari eval</code>) follows the same edge kind:
+vault-resident code loads as a separate, non-citable context node, so the
+answerer is never asked to retrieve code on the agent's behalf.</p>
+<h2 id="a-facts-life-the-request-path">A fact's life — the request path</h2>
+<p>Everything above is the machinery at rest. Watch it move, and the four layers
+stop being a catalog and become the stages of one fact's life. Take a concrete
+one: <em>Plan Pro costs $40/month.</em> Follow it from the moment an agent writes it to
+the moment another agent reads it back, and each layer shows up exactly when the
+fact touches it.</p>
+<p><strong>The write.</strong> An agent — running as some <code>--user</code> / <code>--role</code> — calls
+<code>vault_write</code>. <strong>Layer 2</strong> asks first: can this role write this collection? If
+not, the call dies here and nothing is touched. If it may, <strong>Layer 3</strong> takes the
+file's lock; a competing writer fails cleanly rather than corrupting anything (no
+queue, no merge). When the agent passed a <code>base_version</code>, the file is re-hashed
+<em>inside</em> the lock — if someone changed it since the read, that's a stale write,
+rejected and logged <code>rejected_stale</code>, and nothing lands. The new frontmatter is
+merged <em>under</em> the existing document (every prior field preserved, the payload
+winning per key, an explicit <code>null</code> the only way to delete) and validated; an
+invalid write dies before it reaches disk. Only then does <strong>Layer 1</strong> serialize
+the markdown non-destructively, auto-commit to git as the acting identity, append
+a provenance entry, and refresh the index. The lock releases. One fact, now
+durable and attributable.</p>
+<p><strong>The contradiction.</strong> Three months pass and the price is $50. An agent writes
+the new fact — and here is the fork the whole system was built around. If the new
+document <em>supersedes</em> the old by a real edge (the agent records <code>superseded_by</code>,
+or a ratified staged action does), that is resolution that <em>happened</em>: follow the
+pointer. If the two merely <em>disagree</em> and neither has replaced the other,
+<code>vault_tension_log</code> records a tension — both claims, status unresolved — and it
+stays open. What the memory must never do is dress the second up as the first.
+And notice what did <em>not</em> happen at either branch: nothing fused $40 and $50 into
+a $45 that no source ever held. The memory stored and pointed; it did not invent.</p>
+<p><strong>The recall.</strong> Later still, a third agent searches "Plan Pro price." <strong>Layer 2</strong>
+filters denied collections out before anything else runs. <strong>Layer 1</strong> returns the
+ranked hits (the chunk-BM25 + vector machinery from Storage). Then two additive,
+lossless post-passes run — never re-ranking, never leaking. The <em>coverage</em> pass
+appends tag-and-date-window neighbors the ranker alone would miss, and stays
+silent when no signal fires. <em>Current-source foregrounding</em> walks the $40 hit's
+<code>superseded_by</code> chain to its live head and annotates it with the $50 source as
+its <code>currentSource</code> — and again, daftari authored only the <em>relation</em>; the
+successor snippet is read verbatim from the index, never synthesized. An
+unreadable hop degrades to <code>restricted</code>, leaking neither path nor title. The
+agent gets the current price, the trail back to the old one, and — if a tension
+was logged instead of a supersession — the disagreement surfaced rather than
+quietly settled. That is the entire product, in one fact's lifetime.</p>
+<p><strong>The exact ordering, for lookup.</strong> A <strong>read</strong> (<code>vault_read</code>, <code>vault_index</code>,
+<code>vault_status</code>, <code>vault_search</code>):</p>
+<ol>
+<li>The server receives the tool call.</li>
+<li><strong>Layer 2</strong> checks the role's <code>read</code> permission for the target collection.
+Denied collections are filtered out of results entirely.</li>
+<li><strong>Layer 1</strong> reads the markdown (or queries the index) and returns it, with
+an advisory frontmatter validation report attached.</li>
+<li>(<code>vault_search</code> only) Two additive, lossless post-passes run on the
+RBAC-filtered hit list — never re-ranking, never leaking content from
+denied collections:
+<ul>
+<li><strong>Coverage pass</strong> (retired to default-off — opt back in with
+<code>search.coverage: true</code> in config.yaml; the date-window mechanism
+lost to naive rank-extension at every retrieval budget on Recall
+Bench, see <code>docs/superpowers/results/2026-08-17-coverage-retirement-knn-knob.md</code>).
+When enabled and the top seeds share a frontmatter tag with
+at least two of the top-K, the index is queried for other docs
+carrying that tag inside the seeds' <code>created</code>-date window
+(padded, span-capped) and they are <em>appended</em> — <code>viaCoverage: true</code>,
+<code>coverageReason: "entity-window"</code> — bounded by a doc-count and a
+token-budget cap (stale-first eviction). The pass stays silent when
+off or when no signal fires, so single-fact queries are unaffected.</li>
+<li><strong>Current-source foregrounding.</strong> For any hit (ranked or
+coverage-added) whose document carries <code>superseded_by</code>, the chain is
+walked to its terminal-current head; the hit gains a structured
+<code>currentSource</code> field of kind <code>resolved</code> / <code>restricted</code> / <code>dangling</code>
+/ <code>cycle</code>. An unreadable hop at any depth degrades to <code>restricted</code>,
+leaking neither path nor title. daftari authors the relation; the
+successor snippet is read verbatim from indexed content, never
+synthesized.</li>
+<li><strong>Amendment foregrounding.</strong> A document that stays true as written
+but has a later document declaring <code>amends</code> on it gains <code>amendedBy</code>:
+direct amenders only, each with its status. The relation is declared
+on the later document and inverted by the <code>doc_amends</code> index table, so
+the earlier file is never written. Unreadable amenders are omitted
+with no marker: unlike a superseded document, an amended one carries
+no mark of its own for a marker to restate. It is never an input to
+ranking or to the suppression pass.</li>
+</ul>
+</li>
+</ol>
+<p>A <strong>write</strong> (<code>vault_write</code>, <code>vault_patch</code>, <code>vault_append</code>, <code>vault_promote</code>,
+<code>vault_deprecate</code>, <code>vault_supersede</code>, <code>vault_unsupersede</code>, <code>vault_merge</code>,
+<code>vault_set_confidence</code>):</p>
+<ol>
+<li>The server receives the tool call.</li>
+<li><strong>Layer 2</strong> checks the role's <code>write</code> permission (and <code>promote</code> for any
+transition into or out of <code>canonical</code>).</li>
+<li><strong>Layer 3</strong> acquires the file's write lock. If another holder owns it, the
+call fails cleanly here.</li>
+<li>On an update, the existing document's frontmatter is merged under the payload
+(payload wins per key; explicit <code>null</code> deletes), and — if the caller supplied
+a <code>base_version</code> — the file is re-hashed inside the lock and a stale write is
+rejected here.</li>
+<li>The merged frontmatter is validated; an invalid write is rejected before
+anything touches disk.</li>
+<li><strong>Layer 1</strong> writes the markdown file, serialized non-destructively (undeclared
+fields preserved). <code>vault_merge</code> writes the target + both sources in one
+commit (modeled on the backfill multi-file commit, not single-file
+<code>performWrite</code>).</li>
+<li><strong>Layer 3</strong> auto-commits to git and appends a provenance entry.</li>
+<li>The search index is refreshed for the changed file.</li>
+<li>The lock is released.</li>
+</ol>
+<p>Every tool handler returns a <code>Result&#x3C;T, Error></code> — it never throws. A failure at
+any step is a value the server turns into an MCP error response; the stdio
+connection is never taken down by a bug in one tool.</p>
+<h2 id="honest-assessment">Honest assessment</h2>
+<p>Every restraint in this document is a bet, and a bet can lose. Here are the load-
+bearing ones, stated plainly enough that a future reader — or a future me — can
+check whether they held.</p>
+<p><strong>Advisory-only is the central wager.</strong> The whole design refuses to auto-resolve
+anything: it flags staleness, records tensions, stages actions, and waits for a
+human or a ratifying role to act. That is right <em>if</em> ratification keeps pace with
+the flags. If a vault grows large enough that advisory output piles up faster
+than anyone clears it, "advisory" quietly becomes "ignored," and the curation
+layer is decorative. The kill signal is visible in the system's own numbers: the
+staged-action queue and the unresolved-tension count growing without bound across
+real use. If they do, advisory restraint was a luxury for small vaults, not a
+principle.</p>
+<p><strong>One identity per process</strong> makes access control a single flag instead of a user
+database — but it pushes multi-tenancy out to deployment: you get N identities by
+running N processes, not by authenticating N callers at runtime. That trade is
+clean today. It inverts the day a real deployment needs per-request identity
+inside one process, at which point the startup-identity model forces an awkward
+proxy in front of it.</p>
+<p><strong>Markdown is truth; the index is disposable</strong> rests on rebuild-from-markdown
+staying <em>cheap</em>. It is cheap because embeddings are content-addressed and only
+changed chunks re-embed — but a first cold reindex on a large vault is already
+multi-minute. If that ever becomes multi-hour, "delete the <code>.db</code> files and
+continue" stops being a real fallback and becomes a threat, and the disposability
+I keep advertising is disposability you can't afford to use.</p>
+<p><strong>The locks neither queue nor merge.</strong> This is sufficient <em>because</em> agents usually
+write to different documents. If contention on a few hot documents turns out to be
+common in practice, "fail cleanly with a locked error" becomes a retry-storm, and
+the coordination I deliberately kept out of Layer 3 reappears as a burden on every
+caller — which is exactly the workflow engine I said I didn't want to build,
+rebuilt by accident, one retry loop at a time.</p>
+<p>None of these has tripped yet. But that is what I'd be wrong about, and roughly
+how I'd find out.</p>
+    <div class="read-next"><a class="text-link" href="../docs/manifesto.html">Next · Manifesto</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#the-core-idea">The core idea</a><a href="#the-layered-model">The layered model</a><a href="#the-consolidation-loop">The consolidation loop</a><a href="#bi-temporal-validity">Bi-temporal validity</a><a href="#accumulation-vs-generative-domains">Accumulation vs. generative domains</a><a href="#doc-to-code-coherence">Doc-to-code coherence</a><a href="#a-facts-life-the-request-path">A fact&#x27;s life — the request path</a><a href="#honest-assessment">Honest assessment</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

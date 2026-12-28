@@ -6,7 +6,7 @@ this is why I built it.*
 ---
 
 In a previous post I argued that [trust is a ledger, not a
-feeling](/blog/trust-is-a-ledger-not-a-feeling-rethinking-control-in-agentic-ai):
+feeling](https://www.waglesworld.com/blog/trust-is-a-ledger-not-a-feeling-rethinking-control-in-agentic-ai):
 in agentic systems, trust lives at the boundary where a reversible draft becomes
 an irreversible commit, and you protect that boundary with invariants that force
 the agent to quote its sources. Daftari is what happens when I point the same
@@ -102,7 +102,7 @@ flowchart TB
 ```
 
 This is the same instinct as the [jugalbandi
-protocol](/blog/jugalbandi-protocol-what-happens-when-you-force-ai-agents-to-argue),
+protocol](https://www.waglesworld.com/blog/jugalbandi-protocol-what-happens-when-you-force-ai-agents-to-argue),
 one layer down. There I forced agents to argue rather than agree too early.
 Here the memory keeps the argument legible instead of quietly settling it.
 

@@ -2,40 +2,51 @@
 
 [![CI](https://github.com/mavaali/daftari/actions/workflows/ci.yml/badge.svg)](https://github.com/mavaali/daftari/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/daftari.svg)](https://www.npmjs.com/package/daftari) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Durable, inspectable memory for AI agents.** Daftari exposes a markdown vault
-over the Model Context Protocol (MCP), then adds the controls an agent needs to
-use that vault without flattening its history: provenance, supersession,
-staleness, open contradictions, access control, and Git-backed writes.
+**Give your agents a shared memory you can inspect.** Daftari is an open-source
+Model Context Protocol (MCP) server for a folder of Markdown files. An agent
+can find an answer, cite the evidence, and tell you who disagrees. The files
+and their Git history stay with you when you change models.
 
-The model is replaceable. The memory stays yours: plain files on disk, readable
-without Daftari and portable across MCP clients.
+[**Create a vault**](#five-minute-quickstart) ·
+[**Read the guides**](https://daftari.dev/docs/) ·
+[**Try Berlin Bureau**](https://daftari.dev/berlin.html) ·
+[**Watch the 46-second quickstart**](site/media/helios.mp4) ·
+[Transcripts](docs/walkthroughs.md)
 
-*Daftari* (دفتری) is Urdu for a ledger-keeper. The model is deliberate: a
-ledger records corrections instead of erasing them, and becomes more useful as
-its cross-referenced history accumulates.
+<a href="https://daftari.dev/berlin.html"><img src="site/assets/ledger.webp" width="510" alt="An open ledger unfolds into a Berlin street. Explore Berlin Bureau."></a>
 
-```bash
-npx daftari --init ./my-vault
-```
+## Can AMBER cross tonight?
+
+The file says “Go”. The fine print authorizes planning. One source says
+AMBER is a genuine defector. Another says AMBER is a plant. A later order
+settles what to do tonight and leaves the dispute open.
+
+[Read the four original files](examples/berlin-bureau/README.md) or
+[watch the briefing](site/media/berlin.mp4). Then run the example to see
+how reading one report exposes the other through `vault_read`.
+
+[Hear *Daftari* in Urdu](site/media/daftari.mp3). The name comes from
+[دَفْتَری (*daftarī*)](https://www.rekhtadictionary.com/meaning-of-daftarii), a record keeper.
 
 ## Choose your path
 
 | I want to… | Start here |
 |---|---|
+| Investigate a contradiction without an install | [Berlin Bureau](https://daftari.dev/berlin.html) |
 | Create a vault and connect an MCP client | [Five-minute quickstart](#five-minute-quickstart) |
 | Adopt an Obsidian vault or existing markdown wiki | [Adopt existing notes](docs/adoption.md) |
 | See how knowledge compounds instead of being repeatedly retrieved | [Worked example](docs/worked-example.md) |
 | Run the curation loop | [Curation workflow](docs/curation-workflow.md) |
 | Review tensions, stale beliefs, or historical state | [Operator workflows](docs/operator-workflows.md) |
 | Configure access, HTTP serving, federation, or storage | [Deployment and access](docs/deployment.md) |
-| Continuously distill Google Docs or Notion | [Source integrations](docs/integrations.md) |
+| Continuously distill Google Docs, Notion or Microsoft 365 | [Source integrations](docs/integrations.md) |
 | Understand the design and its boundaries | [Architecture](docs/architecture.md) |
 | Look up frontmatter fields | [File format](docs/file-format.md) |
 | Find the rest of the documentation | [Documentation map](docs/README.md) |
 
 ## Five-minute quickstart
 
-**Prerequisite:** Node.js 20 or newer.
+Use Node.js 20.9 or newer, npm and Git. [Follow the full walkthrough](docs/getting-started.md) for Codex and Claude Desktop.
 
 ### 1. Create a vault
 
@@ -44,8 +55,8 @@ npx daftari --init ./my-vault
 ```
 
 Daftari creates a Git-backed vault with a config file, four starter
-collections, and three fictional example documents. The markdown is the source
-of truth; `.daftari/index.db` is a rebuildable search index.
+collections, and three fictional example documents. Daftari can rebuild the `.daftari/index.db`
+search index from the Markdown files.
 
 ### 2. Connect an MCP client
 
@@ -72,28 +83,26 @@ edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
 }
 ```
 
-Use an absolute vault path, then restart the client. The scaffolded config
-includes an `admin` role. Omitting `--role`, or naming a role that does not
-exist, starts Daftari as a deny-all guest.
+Use the absolute vault path printed by `--init` and restart the client. It
+launches the server for you. The practice vault sets `default_role: admin`
+for local stdio connections. Without `--role`, the server uses that default.
+If the role is unknown, or if neither setting supplies one, the server
+uses a guest identity with no permissions.
+See [access configuration](docs/deployment.md#configure-roles) for shared use.
 
 ### 3. Ask the vault a question
 
-Try a request that forces the agent to search before answering:
+> Search my Daftari vault for Helios. Read the pricing note and cite its path.
+> How are we billed? Can we forecast next month's spend for a spiky workload?
 
-> Search my Daftari vault for the current Helios pricing model. Cite the source
-> document and tell me whether it is stale or contested.
+Check `pricing/helios-consumption-pricing.md`. The billing unit is **compute
+credits**. The monthly forecast is still an **open question**. High confidence
+in the first answer gives you no estimate for the second.
 
-The agent should search the example vault, read the matching markdown, and
-report the document's standing rather than returning an unqualified snippet.
-
-Next, ask it to write a draft:
-
-> Create a low-confidence draft that compares the Helios and Aurora examples.
-> Preserve the source links and list the questions the draft cannot answer.
-
-Every mutation is written to markdown, recorded in provenance, indexed, and
-committed to Git. Continue through promotion, retirement, and tension handling
-in the [full getting-started walkthrough](docs/getting-started.md).
+Follow the [practice exercise](docs/getting-started.md#4-save-a-draft)
+to write a draft, promote it, retire it, and check its history. Then
+[add two usage traces](docs/worked-example.md) to see what a later agent
+can recover about the forecast.
 
 ## The problem Daftari solves
 
@@ -269,7 +278,7 @@ main paths are:
 - [Curation workflow](docs/curation-workflow.md)
 - [Operator workflows](docs/operator-workflows.md)
 - [Deployment and access](docs/deployment.md)
-- [Google Docs and Notion integrations](docs/integrations.md)
+- [Google Docs, Notion and Microsoft 365 integrations](docs/integrations.md)
 - [Adopting existing notes](docs/adoption.md)
 - [Architecture](docs/architecture.md)
 - [File format](docs/file-format.md)

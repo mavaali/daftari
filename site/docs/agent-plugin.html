@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- Generated from docs/agent-plugin.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daftari as a Claude, Cowork, ChatGPT, or Codex plugin · Daftari</title>
+  <meta name="description" content="plugins/daftari/ is an Agent Plugins package: a portable plugin.json , an mcp.json that starts Daftari locally over stdio, and one skill ( daftari-memory ) that tells the agent when to">
+  <link rel="canonical" href="https://daftari.dev/docs/agent-plugin.html">
+  <meta property="og:title" content="Daftari as a Claude, Cowork, ChatGPT, or Codex plugin · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html" aria-current="page">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Use a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/agent-plugin.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="daftari-as-a-claude-cowork-chatgpt-or-codex-plugin">Daftari as a Claude, Cowork, ChatGPT, or Codex plugin</h1>
+<p><code>plugins/daftari/</code> is an <a href="https://agent-plugins.org">Agent Plugins</a> package:
+a portable <code>plugin.json</code>, an <code>mcp.json</code> that starts Daftari locally over stdio,
+and one skill (<code>daftari-memory</code>) that tells the agent when to search, write,
+supersede, and leave contradictions alone. The repo root carries
+<code>.agents/plugins/marketplace.json</code>, so the repository itself is a plugin
+marketplace.</p>
+<p>Everything runs on your machine. The plugin does not use a hosted server, and
+it is not listed in the public Plugins Directory, which requires a public
+HTTPS MCP endpoint.</p>
+<p>The same folder is also a Claude plugin: <code>.claude-plugin/plugin.json</code> and
+<code>.mcp.json</code> sit beside the Agent Plugins files and reuse the same skill, and
+the repo root carries <code>.claude-plugin/marketplace.json</code>.</p>
+<h2 id="install">Install</h2>
+<p>Requires Node.js 20.9 or newer with <code>npx</code> available to the app.</p>
+<p><strong>Claude Code and Cowork:</strong></p>
+<pre><code class="hljs language-bash">claude plugin marketplace add mavaali/daftari
+claude plugin install daftari@daftari
+</code></pre>
+<p>In Cowork, add <code>mavaali/daftari</code> as a plugin marketplace and install
+<strong>Daftari</strong>. Either way, you are asked for a <strong>vault folder</strong> on install:</p>
+<ul>
+<li>an existing Daftari vault is used as-is;</li>
+<li>an empty (or not-yet-created) folder gets a new, empty vault on first start;</li>
+<li>a folder that already holds other files is refused, so the plugin never
+scaffolds into your documents. To adopt existing notes, run
+<code>daftari import obsidian &#x3C;folder></code> first, then pick that folder.</li>
+</ul>
+<p>If a <code>daftari serve</code> already owns the vault, the plugin's stdio server
+refuses to start rather than take it over. Connect that client to the
+server's HTTP endpoint instead.</p>
+<p><strong>From GitHub (ChatGPT desktop app / Codex):</strong></p>
+<pre><code class="hljs language-bash">codex plugin marketplace add mavaali/daftari
+</code></pre>
+<p>Restart the ChatGPT desktop app, open the Plugins Directory, choose the
+<strong>Daftari</strong> source, and install the plugin.</p>
+<p><strong>From a local checkout:</strong> copy <code>plugins/daftari</code> into <code>~/.codex/plugins/</code>
+and add an entry to <code>~/.agents/plugins/marketplace.json</code> pointing at it
+(see <code>.agents/plugins/marketplace.json</code> for the entry shape).</p>
+<p>Local MCP servers run in Codex CLI and Codex in the ChatGPT desktop app;
+ChatGPT on the web cannot reach them.</p>
+<h2 id="where-your-memory-lives">Where your memory lives</h2>
+<p>In Claude and Cowork, memory lives in the vault folder you chose. In ChatGPT
+and Codex, on first start the server scaffolds an empty vault (no example documents) at
+<code>${PLUGIN_DATA}/vault</code> — a data directory the host keeps across plugin
+updates. It is an ordinary Daftari vault: markdown plus Git, readable in any
+editor. To use another MCP client, <a href="getting-started.html#2-connect-one-client">configure it with the same vault path</a> after stopping the first client.</p>
+<p>The server exposes the <code>standard</code> tool tier: search, read, write, append,
+promote, supersede, deprecate, and provenance.</p>
+<h2 id="known-limits">Known limits</h2>
+<ul>
+<li>In ChatGPT and Codex, pointing the plugin at an existing vault is not
+supported yet; it always uses <code>${PLUGIN_DATA}/vault</code>. (Agent Plugins has no
+install-time setting; Claude's <code>userConfig</code> covers this.)</li>
+<li>The manifests validate against the Agent Plugins 1.0.0 schemas. Other
+Agent Plugins clients (VS Code, Cursor, GitHub Copilot) should load the same
+package but have not been tested.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/multi-vault-howto.html">Next · Multiple vaults</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#install">Install</a><a href="#where-your-memory-lives">Where your memory lives</a><a href="#known-limits">Known limits</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>

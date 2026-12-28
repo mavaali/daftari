@@ -1,0 +1,440 @@
+<!doctype html>
+<!-- Generated from docs/deployment.md with node --import tsx scripts/build-site.mjs -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deployment and access · Daftari</title>
+  <meta name="description" content="Daftari has one canonical write boundary: one process owns one writable vault. Choose how clients reach that process, then configure identity, mounts, and backups around it.">
+  <link rel="canonical" href="https://daftari.dev/docs/deployment.html">
+  <meta property="og:title" content="Deployment and access · Daftari">
+  <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/docs.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body data-guides>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <nav class="wrap" aria-label="Main">
+    <div class="identity">
+      <a class="brand" href="../index.html" aria-label="Daftari home">
+        <img src="../assets/mark.svg" alt="" width="34" height="36">
+        <span>Daftari</span>
+      </a>
+      <a class="say" href="../media/daftari.mp3" title="Hear Daftari in Urdu">
+        <span class="urdu" lang="ur" dir="rtl">دَفْتَری</span><span class="sr">Hear Daftari in Urdu</span>
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>
+      </a>
+    </div>
+    <div class="menu">
+      <a href="../index.html#quickstart">Quickstart</a>
+      <a href="../berlin.html">Berlin Bureau</a>
+      <a aria-current="location" href="../docs/index.html">Docs</a>
+    </div>
+    <button class="find" hidden aria-label="Search docs" aria-keyshortcuts="/" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search docs</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    <a class="repo" href="https://github.com/mavaali/daftari">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="main" class="reading wrap">
+  <nav class="volumes" aria-label="Guides"><p class="micro">Start here</p><a href="../docs/index.html">All guides</a><a href="../docs/getting-started.html">First vault</a><a href="../docs/worked-example.html">Build a forecast</a><a href="../docs/walkthroughs.html">Videos and transcripts</a><a href="../docs/berlin-bureau.html">Berlin Bureau</a><a href="../docs/berlin-conventions.html">Bureau conventions</a><a href="../docs/berlin-game.html">Play a longer case</a><p class="micro">Use a vault</p><a href="../docs/adoption.html">Bring existing notes</a><a href="../docs/curation-workflow.html">Review a vault</a><a href="../docs/integrations.html">Connect sources</a><a href="../docs/agent-plugin.html">Agent plugins</a><a href="../docs/multi-vault-howto.html">Multiple vaults</a><p class="micro">Run a vault</p><a href="../docs/deployment.html" aria-current="page">Deployment and access</a><a href="../docs/operator-workflows.html">Operator workflows</a><a href="../docs/erasure-protocol.html">Coordinated erasure</a><p class="micro">Reference</p><a href="../docs/file-format.html">File format</a><a href="../docs/schema-extensions.html">Schema extensions</a><a href="../docs/architecture.html">Architecture</a><a href="../docs/manifesto.html">Manifesto</a><a href="../docs/privacy.html">Privacy policy</a><a href="../docs/retention.html">Distill and retention</a><a href="../docs/reviewer-guide.html">Contributor guide</a></nav>
+  <article class="guide">
+    <div class="crumb"><a href="../docs/index.html">Docs</a><span aria-hidden="true">/</span>Run a vault
+      <a href="https://github.com/mavaali/daftari/blob/main/docs/deployment.md">View source <span aria-hidden="true">↗</span></a>
+    </div>
+    <h1 id="deployment-and-access">Deployment and access</h1>
+<p>Daftari has one canonical write boundary: one process owns one writable vault.
+Choose how clients reach that process, then configure identity, mounts, and
+backups around it.</p>
+<h2 id="choose-an-operating-mode">Choose an operating mode</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1 · Need Mode Command"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Mode</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One local MCP client</td>
+<td>stdio</td>
+<td><code>daftari --vault ./my-vault --user me --role admin</code></td>
+</tr>
+<tr>
+<td>Several clients sharing one vault</td>
+<td>Streamable HTTP</td>
+<td><code>daftari serve --vault ./my-vault</code></td>
+</tr>
+<tr>
+<td>Continuously distill Google Docs, Notion or Microsoft 365</td>
+<td>Streamable HTTP + integrations</td>
+<td>Follow the <a href="integrations.html">integration guide</a></td>
+</tr>
+<tr>
+<td>Read across several vaults while writing to one</td>
+<td>federation mounts</td>
+<td>Configure <code>federation.mounts</code></td>
+</tr>
+<tr>
+<td>Write to several independent vaults through one MCP connection</td>
+<td>router package</td>
+<td>Follow the <a href="multi-vault-howto.html">multi-vault how-to</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Federation and the router solve different problems. A mount adds read-only
+documents to one vault's search space. The router keeps several writable
+vaults independent and dispatches calls to the selected server.</p>
+<h2 id="process-ownership">Process ownership</h2>
+<p><code>.daftari/process.lock</code> records the process serving a vault. Stale
+locks whose process no longer exists are replaced automatically. Live holders
+follow a stricter policy:</p>
+<ul>
+<li>A new stdio process may replace an existing stdio holder after terminating
+it and waiting briefly. This preserves the single-user desktop workflow.</li>
+<li>A stdio process refuses to replace a live HTTP server.</li>
+<li>A new HTTP server refuses to replace any live holder unless started with
+<code>--takeover</code>.</li>
+</ul>
+<p>The lock is ephemeral and must not be committed.</p>
+<h2 id="configure-roles">Configure roles</h2>
+<p>Daftari does not maintain a user database. Roles and collection grants live in
+<code>.daftari/config.yaml</code>; the server starts with one identity in stdio mode and
+resolves one identity per request in HTTP mode.</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">roles:</span>
+  <span class="hljs-attr">analyst:</span>
+    <span class="hljs-attr">read:</span> [<span class="hljs-string">competitive-intel</span>, <span class="hljs-string">pricing</span>]
+    <span class="hljs-attr">write:</span> [<span class="hljs-string">competitive-intel</span>, <span class="hljs-string">_drafts</span>]
+
+  <span class="hljs-attr">curator:</span>
+    <span class="hljs-attr">read:</span> [<span class="hljs-string">"*"</span>]
+    <span class="hljs-attr">write:</span> [<span class="hljs-string">"*"</span>]
+    <span class="hljs-attr">promote:</span> <span class="hljs-literal">true</span>
+
+  <span class="hljs-attr">admin:</span>
+    <span class="hljs-attr">read:</span> [<span class="hljs-string">"*"</span>]
+    <span class="hljs-attr">write:</span> [<span class="hljs-string">"*"</span>]
+    <span class="hljs-attr">promote:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">ratify:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">verify_repo_sources:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">manage_integrations:</span> <span class="hljs-literal">true</span>
+</code></pre>
+<p><code>verify_repo_sources</code> is separate from vault read access. It permits the role
+to check the existence and metadata of <code>repo:</code> provenance targets under the
+configured <code>repo_root</code>; it does not grant arbitrary file reads.</p>
+<p><code>manage_integrations</code> is also separate. It permits OAuth connection and webhook
+verification management for vault-wide source integrations. Leave it off agent
+and reader roles.</p>
+<p><code>promote</code> is the only grant that can make a document <code>canonical</code>. A role
+without it is refused when any write would set <code>canonical</code> on a new or
+non-canonical document — <code>vault_write</code>, <code>vault_merge</code> (including a status
+inherited from <code>path_a</code>), or approving such a staged action with
+<code>vault_ratify</code>. It may still edit documents that are already canonical.</p>
+<p>The grant also covers the way out. Retiring a canonical document —
+<code>vault_deprecate</code>, <code>vault_supersede</code>, <code>vault_merge</code> of a canonical source, or a
+<code>vault_write</code> that changes a canonical document's status — needs <code>promote</code>,
+matching <code>vault_unsupersede</code>, which restores one. Under <code>vault_ratify</code> it is the
+ratifier's grant that counts. A role with <code>write</code> alone can still retire drafts,
+and can stage a canonical retirement with <code>vault_stage_action</code> for a promoter to
+ratify. In the example above, <code>analyst</code> cannot retire canonical documents;
+<code>curator</code> and <code>admin</code> can.</p>
+<p>On stdio, an explicit <code>--role</code> takes precedence. Omitting it uses
+<code>default_role</code>, set to <code>admin</code> by <code>--init</code> for local use. The example above
+omits that default. Without either setting, or with an unknown role name,
+the process runs as a guest with no permissions. HTTP serving ignores
+<code>default_role</code> and uses <code>server.auth</code> instead.</p>
+<p>Create a separate role for unattended curation: grant the reads and writes it
+needs, but leave <code>ratify</code> off so the agent proposes and a human disposes.</p>
+<h2 id="run-locally-over-stdio">Run locally over stdio</h2>
+<pre><code class="hljs language-bash">daftari --vault ./my-vault --user mihir --role admin
+</code></pre>
+<p>The MCP client owns the process lifecycle and communicates over stdin/stdout.
+Use this mode when one desktop client or agent runtime owns the vault.</p>
+<p>Narrow the tool registry for context-sensitive clients:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">tools:</span>
+  <span class="hljs-attr">tier:</span> <span class="hljs-string">standard</span>       <span class="hljs-comment"># core | standard | full</span>
+  <span class="hljs-attr">include:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">vault_tension_log</span>
+  <span class="hljs-attr">exclude:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">vault_status</span>
+</code></pre>
+<p><code>exclude</code> wins over <code>include</code>. Unknown names warn and are ignored so a config
+written for a newer Daftari still loads. Exposure controls <code>tools/list</code>; a
+client holding a cached tool name can still call any registered tool.</p>
+<h2 id="run-a-shared-http-server">Run a shared HTTP server</h2>
+<p><code>daftari serve</code> exposes the same vault over Streamable HTTP:</p>
+<pre><code class="hljs language-bash">daftari serve --vault ./my-vault
+daftari serve --vault ./my-vault --<span class="hljs-built_in">bind</span> 0.0.0.0 --port 9000
+</code></pre>
+<p>Loopback without auth is the only guest-server configuration. A non-loopback
+bind refuses to start unless both authentication and the explicit external-TLS
+acknowledgment are configured.</p>
+<h3 id="static-bearer-tokens">Static bearer tokens</h3>
+<p>Put token values in environment variables, never in the YAML file:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">server:</span>
+  <span class="hljs-attr">transport_security:</span> <span class="hljs-string">external</span>
+  <span class="hljs-attr">auth:</span>
+    <span class="hljs-attr">tokens:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">env:</span> <span class="hljs-string">DAFTARI_TOKEN_ETL</span>
+        <span class="hljs-attr">user:</span> <span class="hljs-string">agent:etl</span>
+        <span class="hljs-attr">role:</span> <span class="hljs-string">curator</span>
+</code></pre>
+<h3 id="oauth-21-resource-server">OAuth 2.1 resource server</h3>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">server:</span>
+  <span class="hljs-attr">transport_security:</span> <span class="hljs-string">external</span>
+  <span class="hljs-attr">auth:</span>
+    <span class="hljs-attr">oauth:</span>
+      <span class="hljs-attr">issuer:</span> <span class="hljs-string">https://idp.example.com</span>
+      <span class="hljs-attr">audience:</span> <span class="hljs-string">daftari</span>
+      <span class="hljs-attr">jwks_uri:</span> <span class="hljs-string">https://idp.example.com/.well-known/jwks.json</span>
+      <span class="hljs-attr">subjects:</span>
+        <span class="hljs-attr">"alice@example.com":</span>
+          <span class="hljs-attr">user:</span> <span class="hljs-string">human:alice</span>
+          <span class="hljs-attr">role:</span> <span class="hljs-string">analyst</span>
+</code></pre>
+<h3 id="browser-board-login">Browser board login</h3>
+<p>For the <code>/board</code> UI in a browser, a password login issues a signed, HttpOnly
+session cookie:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">server:</span>
+  <span class="hljs-attr">auth:</span>
+    <span class="hljs-attr">session:</span>
+      <span class="hljs-attr">signing_key_env:</span> <span class="hljs-string">DAFTARI_SESSION_KEY</span>    <span class="hljs-comment"># >= 32 bytes, random</span>
+      <span class="hljs-attr">credential_env:</span> <span class="hljs-string">DAFTARI_BOARD_PASSWORD</span>
+      <span class="hljs-attr">maps_to:</span> { <span class="hljs-attr">user:</span> <span class="hljs-string">human:alice</span>, <span class="hljs-attr">role:</span> <span class="hljs-string">admin</span> }
+      <span class="hljs-attr">lifetime_hours:</span> <span class="hljs-number">12</span>
+</code></pre>
+<p>A cookie is accepted only by the server that minted it: it is bound to this
+vault and to the configured <code>maps_to</code> identity. Still, <strong>use a unique signing
+key per deployment</strong> — never reuse one key across vaults, ports, or hosts.</p>
+<p>Daftari resolves the bearer on every request. A missing or invalid credential
+is a 401; a valid JWT whose subject is not mapped is a 403. Neither falls back
+to guest.</p>
+<p><code>transport_security: external</code> means TLS terminates in Caddy, nginx, a load
+balancer, or another upstream component. Daftari does not terminate TLS.</p>
+<p><code>--legacy-http</code> temporarily enables compatibility with 2025-era MCP clients.
+It uses the same per-request identity model and does not reintroduce server-side
+sessions.</p>
+<h2 id="run-in-a-container">Run in a container</h2>
+<p>The repository <code>Dockerfile</code> builds a self-contained image for <code>daftari serve</code>:
+compiled code, production dependencies (the native SQLite modules are built in
+the image), git for the auto-commit layer, and the default embedding model
+baked in so a cold start needs no network egress. The process runs as a
+non-root user under a pid-1 init.</p>
+<p>The vault is not in the image. Mount a persistent volume at <code>/vault</code>
+containing the markdown files and <code>.daftari/config.yaml</code>. The default command
+binds <code>0.0.0.0:8787</code>, so that config must declare authentication and
+<code>transport_security: external</code> — TLS terminates at your ingress or reverse
+proxy, never in daftari.</p>
+<pre><code class="hljs language-bash">docker build -t daftari .
+docker run -p 8787:8787 \
+  -v /path/to/my-vault:/vault \
+  -e DAFTARI_TOKEN_ETL=… \
+  daftari
+</code></pre>
+<p>Container notes:</p>
+<ul>
+<li>One replica, always. The single-writer invariant does not survive two
+containers sharing one vault volume: the process lock detects liveness by
+PID, which is meaningless across container boundaries, so a second
+container would silently treat the first's lock as stale. Scale settings
+must pin exactly one replica.</li>
+<li>A lock left behind by a killed container is recovered automatically on the
+next start, including when the replacement process lands on the same PID.</li>
+<li>The SQLite index (<code>.daftari/index.db</code>) is ephemeral and rebuilt from
+markdown; losing it to a volume quirk costs a reindex, not data.</li>
+</ul>
+<h2 id="azure-container-apps">Azure Container Apps</h2>
+<p>Container Apps fits the model well: built-in HTTPS ingress (satisfying
+<code>transport_security: external</code>), Azure Files volumes, and scale rules that can
+pin a single replica.</p>
+<p>Attach an Azure Files share to the environment, then deploy with the vault
+mounted:</p>
+<pre><code class="hljs language-bash">az containerapp <span class="hljs-built_in">env</span> storage <span class="hljs-built_in">set</span> \
+  --name my-env --resource-group my-rg \
+  --storage-name vault-files \
+  --azure-file-account-name mystorageacct \
+  --azure-file-account-key <span class="hljs-string">"<span class="hljs-variable">$STORAGE_KEY</span>"</span> \
+  --azure-file-share-name vault \
+  --access-mode ReadWrite
+
+az containerapp create \
+  --name daftari --resource-group my-rg --environment my-env \
+  --image myregistry.azurecr.io/daftari:latest \
+  --ingress external --target-port 8787 \
+  --min-replicas 1 --max-replicas 1 \
+  --secrets daftari-token=… \
+  --env-vars DAFTARI_TOKEN_ETL=secretref:daftari-token
+</code></pre>
+<p>Volume mounts are declared in the app's YAML (<code>az containerapp update --yaml</code>). The mount options matter: <code>nobrl</code> because SQLite's byte-range locks
+misbehave over SMB, <code>mfsymlinks</code> for git, and <code>uid</code>/<code>gid</code> <code>1000</code> to match the
+image's non-root user:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">properties:</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">volumes:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">vault</span>
+        <span class="hljs-attr">storageName:</span> <span class="hljs-string">vault-files</span>
+        <span class="hljs-attr">storageType:</span> <span class="hljs-string">AzureFile</span>
+        <span class="hljs-attr">mountOptions:</span> <span class="hljs-string">nobrl,mfsymlinks,uid=1000,gid=1000</span>
+    <span class="hljs-attr">containers:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">daftari</span>
+        <span class="hljs-attr">image:</span> <span class="hljs-string">myregistry.azurecr.io/daftari:latest</span>
+        <span class="hljs-attr">volumeMounts:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">volumeName:</span> <span class="hljs-string">vault</span>
+            <span class="hljs-attr">mountPath:</span> <span class="hljs-string">/vault</span>
+</code></pre>
+<p>Azure specifics:</p>
+<ul>
+<li>Keep the app in single-revision mode (the default). Multiple-revision mode
+can run two replicas against the same vault during a deployment — exactly
+what the one-replica rule above forbids. Even single-revision deployments
+overlap briefly while the new revision passes startup; keep deploys rare and
+off-peak, or stop before starting when strict single-writer matters.</li>
+<li>Seed the share before first start: the vault directory with
+<code>.daftari/config.yaml</code> must exist, or use <code>daftari sync --restore</code> from a
+storage backend.</li>
+<li>Git and SQLite over SMB are slower than local disk. If write latency hurts,
+the alternative shape is a local (ephemeral) vault restored from object
+storage at startup with <code>sync_interval_minutes</code> pushing changes back —
+accepting the sync interval as the durability window.</li>
+</ul>
+<h2 id="mount-another-vault-read-only">Mount another vault read-only</h2>
+<p>One process can search its writable vault together with mounted read-only
+vaults:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-comment"># Writable vault: .daftari/config.yaml</span>
+<span class="hljs-attr">federation:</span>
+  <span class="hljs-attr">mounts:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">alias:</span> <span class="hljs-string">research</span>
+      <span class="hljs-attr">path:</span> <span class="hljs-string">../research-vault</span>
+      <span class="hljs-attr">index:</span> <span class="hljs-string">lexical</span>      <span class="hljs-comment"># lexical | full</span>
+</code></pre>
+<p>The mounted vault grants access in its own config, keyed by the caller's
+authenticated identity:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-comment"># Mounted vault: .daftari/config.yaml</span>
+<span class="hljs-attr">federation:</span>
+  <span class="hljs-attr">principals:</span>
+    <span class="hljs-attr">"human:mihir":</span>
+      <span class="hljs-attr">role:</span> <span class="hljs-string">researcher</span>
+</code></pre>
+<p>Federated document addresses include the alias, such as
+<code>research:notes/pricing.md</code>. Search combines ranked results across vaults, but
+mounts expose documents only: their tensions, edges, provenance, lint, locks,
+and Git state do not cross the boundary. No tool writes under a mounted root.</p>
+<p>Mount indexes live inside the writable vault's <code>.daftari/</code> directory. Refresh
+one with <code>vault_reindex {"mount":"research"}</code>. HTTP server mode currently
+refuses configs with mounts; federation is stdio-only.</p>
+<h2 id="back-up-to-object-storage">Back up to object storage</h2>
+<p>The local Git working copy remains canonical. Storage backends are opaque sync
+targets, not alternate databases:</p>
+<pre><code class="hljs language-yaml"><span class="hljs-attr">storage:</span>
+  <span class="hljs-attr">backend:</span> <span class="hljs-string">s3</span>            <span class="hljs-comment"># fs | s3 | azure</span>
+  <span class="hljs-attr">bucket:</span> <span class="hljs-string">team-vault</span>
+  <span class="hljs-attr">region:</span> <span class="hljs-string">us-east-1</span>
+  <span class="hljs-comment"># endpoint: https://…  # MinIO, R2, or another S3-compatible endpoint</span>
+  <span class="hljs-comment"># sync_interval_minutes: 15</span>
+</code></pre>
+<pre><code class="hljs language-bash">daftari <span class="hljs-built_in">sync</span> --vault ./my-vault
+daftari <span class="hljs-built_in">sync</span> --vault ./my-vault --dry-run
+daftari <span class="hljs-built_in">sync</span> --vault ./empty-dir --restore --backend s3 --bucket team-vault
+</code></pre>
+<p>Sync includes markdown, <code>.git</code>, and durable <code>.daftari</code> journals. It excludes
+the rebuildable SQLite index and lock files. It also excludes <code>.git/config</code> and
+<code>.git/hooks</code>, because a backup channel must not deliver executable Git
+configuration. Re-add remotes and local hooks after restore.</p>
+<p>Cloud SDKs are optional peer dependencies. Install the backend in use:</p>
+<pre><code class="hljs language-bash">npm install @aws-sdk/client-s3
+<span class="hljs-comment"># or</span>
+npm install @azure/storage-blob
+</code></pre>
+<p>Credentials come from each SDK's standard environment chain, never from vault
+config. Restore refuses a non-empty target and rebuilds the index after
+materializing the vault.</p>
+<h3 id="what-git-carries-vs-what-a-daftari-backup-carries">What Git carries vs what a Daftari backup carries</h3>
+<p><strong>Git carries your knowledge; a Daftari backup carries your governance.</strong></p>
+<p>A <code>git clone</code> reproduces every document with its status, tier and confidence,
+the supersession chain, per-principal positions, ratified org positions, and
+the commit history of every applied write and approved proposal. It does not
+carry the governance journals in <code>.daftari/</code>: open and resolved tensions
+(<code>tensions.md</code>), pending and rejected proposals, derived and contested edges,
+the consumes graph, the provenance log, board dispositions, read/auth
+telemetry and distill receipts. <code>--reindex</code> cannot regenerate them. On a clone,
+reindex warns that the journals are absent, because new <code>stage-</code> and
+<code>tension-</code> IDs restart at <code>001</code> and reuse IDs already named in the history.</p>
+<p>To move or recover a vault with its governance intact, use <code>daftari sync</code> and
+<code>daftari sync --restore</code>. They carry the markdown, <code>.git</code> (minus config and
+hooks) and every durable journal, keep owner-only (<code>0600</code>) files owner-only,
+and rebuild the index.</p>
+<p>The rebuildable index and locks are gitignored and never synced; the
+governance journals, including <code>tensions.md</code>, <code>board-dispositions.jsonl</code> and
+<code>distill-receipts.jsonl</code>, are gitignored and synced; <code>.daftari/config.yaml</code> is
+yours to commit. The vault <code>.gitignore</code> template lists the ignored files.
+<code>daftari import</code>, and <code>daftari serve</code> with integrations configured, append any
+rule an older vault <code>.gitignore</code> lacks. Appending a rule never untracks a file
+that is already committed. If you committed journals before this, stop
+tracking them with <code>git rm --cached .daftari/tensions.md</code> (and the same for any
+other journal), then commit.</p>
+<p><code>daftari asof</code> reads past state from git, so it reports tension state at an
+older commit as unknown unless that commit contains <code>.daftari/tensions.md</code>.</p>
+<h2 id="connect-google-docs-or-notion">Connect Google Docs or Notion</h2>
+<p>Source integrations are a <code>daftari serve</code> capability. They use deployment-owned
+OAuth clients, encrypted local connector state, webhook-first change delivery
+when public HTTPS is configured, and polling as a retry/fallback path. Changed
+sources enter the staged distillation pipeline and are never auto-ratified.</p>
+<p>See <a href="integrations.html">source integrations</a> for configuration,
+callback registration, connection, Notion verification, retention, and failure
+behavior.</p>
+<p>For a reverse-proxied public callback, set <code>server.trusted_proxies</code> to the
+proxy's CIDR(s) so <code>X-Forwarded-For</code> is honored only from it; otherwise leave
+the list empty.</p>
+<h2 id="deployment-checklist">Deployment checklist</h2>
+<ul>
+<li>Use an absolute vault path.</li>
+<li>Keep <code>.daftari/process.lock</code>, SQLite indexes, and lock databases out of Git.</li>
+<li>Define the least-privileged role each client needs.</li>
+<li>Keep <code>ratify</code> off unattended agent roles.</li>
+<li>Keep bearer-token values out of config and version control.</li>
+<li>Give every deployment its own session signing key.</li>
+<li>Terminate TLS upstream before any non-loopback bind.</li>
+<li>Test a bad credential and an unmapped OAuth subject before exposing the
+service.</li>
+<li>Run <code>daftari sync --dry-run</code> before the first backup.</li>
+<li>Test restore into a new empty directory; an untested backup is not a recovery
+plan.</li>
+<li>If integrations are enabled, back up the encryption key separately and test
+both provider callbacks before enabling webhooks.</li>
+</ul>
+<h2 id="related-guides">Related guides</h2>
+<ul>
+<li><a href="getting-started.html">Getting started</a> — local stdio setup.</li>
+<li><a href="multi-vault-howto.html">Multi-vault how-to</a> — several writable vaults.</li>
+<li><a href="adoption.html">Adopting existing notes</a> — local and cloud-synced wikis.</li>
+<li><a href="integrations.html">Source integrations</a> — OAuth, continuous
+distillation, webhooks, and local retention.</li>
+<li><a href="privacy.html">Privacy</a> — data and network boundaries.</li>
+</ul>
+    <div class="read-next"><a class="text-link" href="../docs/operator-workflows.html">Next · Operator workflows</a><a href="#main">Back to top</a></div>
+  </article>
+  <nav class="outline" aria-label="On this page"><p class="micro">On this page</p><a href="#choose-an-operating-mode">Choose an operating mode</a><a href="#process-ownership">Process ownership</a><a href="#configure-roles">Configure roles</a><a href="#run-locally-over-stdio">Run locally over stdio</a><a href="#run-a-shared-http-server">Run a shared HTTP server</a><a href="#run-in-a-container">Run in a container</a><a href="#azure-container-apps">Azure Container Apps</a><a href="#mount-another-vault-read-only">Mount another vault read-only</a><a href="#back-up-to-object-storage">Back up to object storage</a><a href="#connect-google-docs-or-notion">Connect Google Docs or Notion</a><a href="#deployment-checklist">Deployment checklist</a><a href="#related-guides">Related guides</a></nav>
+</main>
+<footer class="wrap bottom">
+  <div>
+    <img src="../assets/mark.svg" width="29" height="31" alt="">
+    <p><strong>Daftari</strong> <span lang="ur" dir="rtl">دَفْتَری</span>
+      <a class="pronounce" href="../media/daftari.mp3" aria-label="Hear it in Urdu, Daftari">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h3l4-4v12l-4-4H2zM12 6q3 3 0 6M14 3q5 6 0 12"/></svg>Hear it</a>
+      <br>Named for the Urdu word for a record keeper.</p>
+  </div>
+  <nav aria-label="More">
+    <a href="../docs/manifesto.html">Manifesto</a>
+    <a href="../docs/walkthroughs.html">Videos &amp; transcripts</a>
+    <a href="https://www.npmjs.com/package/daftari">npm</a>
+    <a href="../docs/privacy.html">Privacy</a>
+    <a href="https://github.com/mavaali/daftari/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+</body>
+</html>
