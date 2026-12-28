@@ -4,7 +4,7 @@ Check a policy before making a promise. Search the team vault, open a source, se
 
 ## Install the plugin
 
-1. Use Obsidian Desktop 1.12 or later. Get the three-file build from your operator or build from a Daftari checkout with the repository's development dependencies installed.
+1. Use Obsidian Desktop 1.12 or later. Download the [Daftari 0.1.1 ZIP](https://github.com/mavaali/daftari/releases/download/v3.21.0/daftari-obsidian-0.1.1.zip) or build from a Daftari checkout with the repository's development dependencies installed.
 
    ```sh
    node integrations/obsidian/build.mjs
@@ -93,4 +93,4 @@ The build type-checks the plugin and its tests, then bundles the entry point wit
 
 Use `--check` with the patched server to verify the read revisions, approval routes, retained dissent and conflict counts. Omit the flag to inspect older server behavior. The plugin alone cannot repair server history. For older pending position proposals, review and restage them after the server upgrade. A shadow simulation leaves the live position unchanged.
 
-Plugin 0.1.0 was exercised in Obsidian 1.12.7. Version 0.1.1 adds accurate messages for read revisions and simulations. Its build, tests and HTTP replay cover the patched 3.17.0 and 3.20.0 trees. Older servers can lack automatic citation warnings. The absence of a warning never certifies the evidence.
+Plugin 0.1.1 passed 40 checks each in Obsidian Desktop 1.12.7 and 1.16.2 on macOS. Those checks covered sign-in, review of a ruling and dissent, a read-only account, proposed and direct contributions, and disconnect. The HTTP replay also covers the 3.21.0 server. Older servers can lack automatic citation warnings. The absence of a warning never certifies the evidence.

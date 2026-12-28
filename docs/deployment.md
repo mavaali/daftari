@@ -396,6 +396,14 @@ the rebuildable SQLite index and lock files. It also excludes `.git/config` and
 `.git/hooks`, because a backup channel must not deliver executable Git
 configuration. Re-add remotes and local hooks after restore.
 
+On POSIX, `notes\a.md` is a single filename and `notes/a.md` is a file in
+a directory. Sync and restore keep the two distinct. If reading a backslash
+as a separator would produce an empty segment, `.`, `..`, or an excluded
+path, sync stops before updating the backup. Rename the flagged file and
+retry. A backup with literal backslashes requires a POSIX restore target.
+For a move to Windows, restore on POSIX first, rename those files, then
+sync to a fresh backup.
+
 Cloud SDKs are optional peer dependencies. Install the backend in use:
 
 ```bash

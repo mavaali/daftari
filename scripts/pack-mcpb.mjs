@@ -5,18 +5,19 @@
 //   Node    × ABI v127 (Node 22 LTS) × {darwin-arm64, win32-x64}
 //   Node    × ABI v137 (Node 24 LTS) × {darwin-arm64, win32-x64}
 //   Electron× ABI v140 (Electron 39) × {darwin-arm64, win32-x64}
-//   Electron× ABI v143 (Electron 41) × {darwin-arm64, win32-x64}
-//   Electron× ABI v145 (Electron 42) × {darwin-arm64, win32-x64}
+//   Electron× ABI v143 (Electron 40) × {darwin-arm64, win32-x64}
+//   Electron× ABI v145 (Electron 41) × {darwin-arm64, win32-x64}
+//   Electron× ABI v146 (Electron 42) × {darwin-arm64, win32-x64}
 //
 // Why this script exists:
-//   better-sqlite3 v12.10.0 ships one .node binary per (runtime, ABI,
+//   better-sqlite3 ships one .node binary per (runtime, ABI,
 //   platform, arch). The binary is ABI-bound via NODE_MODULE_VERSION —
 //   process.versions.modules at runtime must match the value the binary
 //   was built against, or the loader throws NODE_MODULE_VERSION mismatch.
 //
 //   Claude Desktop is an Electron app and spawns MCP servers inside its
 //   bundled Electron Node runtime, where process.versions.modules
-//   reflects the Electron ABI (e.g. 145 for Electron 42), not the
+//   reflects the Electron ABI (e.g. 146 for Electron 42), not the
 //   standalone Node ABI numbering (e.g. 137 for Node 24). For the same
 //   MCPB to boot under (a) standalone Node via `npx daftari` and (b)
 //   Claude Desktop's Electron Node, we stage binaries for every
@@ -56,36 +57,17 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkNativeFiles, nativeTargets, nativeVersions } from './mcpb-native.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = dirname(SCRIPT_DIR);
 process.chdir(ROOT);
 
-const BSQ_VERSION = '12.10.0'; // pinned: must match the version resolved by npm install
-const SHARP_WIN32_VERSION = '0.34.5'; // pinned: must match sharp's optionalDependencies
-const SQLITE_VEC_VERSION = '0.1.9'; // pinned: must match sqlite-vec's optionalDependencies
-
-// (runtime, ABI, platform, arch) matrix — each row is one better-sqlite3
-// binary we stage. ABI = NODE_MODULE_VERSION = process.versions.modules at
-// runtime. Adding a new row is the way to add support for a new Node or
-// Electron release: pick the appropriate ABI and the script does the rest.
-//
-// To find a runtime's ABI, run inside it:
-//   node -e "console.log(process.versions.modules)"
-const TARGETS = [
-	// Node runtimes — for users running `npx daftari` standalone.
-	{ runtime: 'node', abi: '127', platform: 'darwin', arch: 'arm64' }, // Node 22 LTS
-	{ runtime: 'node', abi: '137', platform: 'darwin', arch: 'arm64' }, // Node 24 LTS
-	{ runtime: 'node', abi: '127', platform: 'win32', arch: 'x64' },
-	{ runtime: 'node', abi: '137', platform: 'win32', arch: 'x64' },
-	// Electron runtimes — for users installing via Claude Desktop.
-	{ runtime: 'electron', abi: '140', platform: 'darwin', arch: 'arm64' }, // Electron 39
-	{ runtime: 'electron', abi: '143', platform: 'darwin', arch: 'arm64' }, // Electron 41
-	{ runtime: 'electron', abi: '145', platform: 'darwin', arch: 'arm64' }, // Electron 42
-	{ runtime: 'electron', abi: '140', platform: 'win32', arch: 'x64' },
-	{ runtime: 'electron', abi: '143', platform: 'win32', arch: 'x64' },
-	{ runtime: 'electron', abi: '145', platform: 'win32', arch: 'x64' },
-];
+const {
+	sqlite: BSQ_VERSION,
+	sharpWindows: SHARP_WIN32_VERSION,
+	vecWindows: SQLITE_VEC_VERSION,
+} = nativeVersions(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages);
 
 const SQLITE_DIR = 'node_modules/better-sqlite3';
 const DATABASE_JS = join(SQLITE_DIR, 'lib', 'database.js');
@@ -131,12 +113,6 @@ function section(msg) {
 // unrelated dependency operation, as a mysteriously broken test suite. So the
 // script cleans up after itself rather than leaving a trap for its future self.
 //
-// Removing the three added directories and reinstalling restores all of it,
-// and has a useful side effect: the `existsSync` guards below can no longer
-// short-circuit across runs, so bumping SHARP_WIN32_VERSION or
-// SQLITE_VEC_VERSION actually takes effect instead of silently reusing the
-// previously downloaded binary.
-//
 // Set DAFTARI_PACK_NO_RESTORE=1 when iterating on this script and you want the
 // packed tree preserved for inspection.
 function restoreDevTree() {
@@ -144,19 +120,13 @@ function restoreDevTree() {
 		console.log(
 			'\n=== Skipping dev-tree restore (DAFTARI_PACK_NO_RESTORE=1) ===\n' +
 				'node_modules is in PACK state: devDependencies pruned and the\n' +
-				'better-sqlite3 loader patched. Run `npm install` after removing\n' +
-				`${SQLITE_DIR} to get a working dev tree back.`,
+				'better-sqlite3 loader patched. Run `npm ci` to restore the dev tree.',
 		);
 		return;
 	}
 	section('Restore dev tree');
-	// better-sqlite3 must be removed, not just reinstalled over: npm treats an
-	// already-present package at the right version as a no-op and would leave
-	// the patched loader in place.
-	for (const dir of [SQLITE_DIR, SHARP_WIN32_DIR, SQLITE_VEC_WIN32_DIR]) {
-		rmSync(dir, { recursive: true, force: true });
-	}
-	run('npm install');
+	// A clean install also drops every foreign binary and the patched loader.
+	run('npm ci');
 	console.log('node_modules restored: devDependencies back, loader unpatched.');
 }
 
@@ -170,13 +140,10 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
 	);
 }
 
-// 2. Refresh deps and compile. We force-remove node_modules/better-sqlite3
-//    first — npm install is a no-op on already-installed packages, so
-//    without this step a prior pack run's in-tree edits to database.js
-//    (and stale Release-*/ dirs) would survive into the new artifact.
+// 2. Start clean, including any patched loader or foreign binaries left
+//    by a previous run. Build against the versions used for the prebuilds.
 section('Install + build');
-rmSync(SQLITE_DIR, { recursive: true, force: true });
-run('npm install');
+run('npm ci');
 run('npm run build');
 
 // Everything from here on mutates node_modules into a shape that is correct
@@ -195,7 +162,7 @@ try {
 	//     the dep tree — and those tarballs aren't installed via npm, they're
 	//     curled in. If we pruned after, they'd be deleted.
 	section('Prune devDependencies');
-	run('npm prune --omit=dev');
+	run('npm prune --omit=dev --no-save');
 
 	// 3. Fetch every (runtime, ABI, platform, arch) prebuild directly from the
 	//    better-sqlite3 GitHub release. We don't use prebuild-install here
@@ -203,8 +170,8 @@ try {
 	//    ones, and prebuild-install's runtime/target plumbing is unnecessary
 	//    when the tarball URL is constructible from the ABI alone. Each
 	//    tarball contains exactly one file: build/Release/better_sqlite3.node.
-	section(`Fetch better-sqlite3 prebuilds (${TARGETS.length} binaries)`);
-	for (const target of TARGETS) {
+	section(`Fetch better-sqlite3 prebuilds (${nativeTargets.length} binaries)`);
+	for (const target of nativeTargets) {
 		const dir = stagedDir(target);
 		const bin = stagedBin(target);
 		if (existsSync(bin)) {
@@ -259,7 +226,7 @@ try {
 	//    libvips DLLs (no separate @img/sharp-libvips-win32-x64 needed at
 	//    runtime).
 	section('Install @img/sharp-win32-x64');
-	const sharpNode = join(SHARP_WIN32_DIR, 'lib', 'sharp-win32-x64.node');
+	const sharpNode = join(SHARP_WIN32_DIR, 'lib', `sharp-win32-x64-${SHARP_WIN32_VERSION}.node`);
 	if (existsSync(sharpNode)) {
 		console.log('Already installed.');
 	} else {
@@ -294,6 +261,8 @@ try {
 			shell: '/bin/bash',
 		});
 	}
+
+	checkNativeFiles([...nativeTargets.map(stagedBin), sharpNode, sqliteVecDll]);
 
 	section('Validate manifest');
 	run('npx --yes @anthropic-ai/mcpb validate manifest.json');

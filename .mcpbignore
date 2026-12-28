@@ -14,6 +14,8 @@ docs/
 .github/
 .husky/
 .claude/
+/.claude-plugin/
+/scripts/
 .vscode/
 .idea/
 
@@ -25,6 +27,12 @@ plugins/
 # node_modules, if installed locally, would otherwise ship dev tooling.
 packages/
 examples/
+/integrations/
+/site/
+
+# Local worktrees and issue tracking never belong in a desktop install.
+/.worktrees/
+/.beads/
 
 # Model/download caches populated by running the test suite in this tree
 # (e.g. @huggingface/transformers/.cache, ~86 MB) — never artifact content (wtw8).
