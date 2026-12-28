@@ -26,6 +26,8 @@ const guides = [
     ["berlin-game", "Play a longer case", "examples/berlin-bureau-game/README.md"]
   ]],
   ["Use a vault", [
+    ["team-decision", "Atlas returns"],
+    ["obsidian", "Obsidian Desktop", "integrations/obsidian/README.md"],
     ["adoption", "Bring existing notes"],
     ["curation-workflow", "Review a vault"],
     ["integrations", "Connect sources"],

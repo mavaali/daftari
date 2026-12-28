@@ -16,6 +16,9 @@ in the browser. Two reports disagree. Decide what to tell the station chief.
 Both videos have [captions and full text transcripts](walkthroughs.md).
 To keep playing after Berlin, [try a game-master case](../examples/berlin-bureau-game/README.md).
 
+**Try a team decision.** A customer wants to return a device on day 21. The
+policy says 30 days. Operations says 14. [What can you promise?](team-decision.md)
+
 ## Start using Daftari
 
 | Task | Guide |

@@ -12,6 +12,7 @@ belong on the static host.
 | --- | --- |
 | Landing page, site header and footer | [site/index.html](../site/index.html) and [site.css](../site/assets/site.css). The case page has its own header and footer. |
 | Guides and transcripts | [docs/](../docs/README.md) and the two Berlin READMEs. Add a page to `guides` in [build-site.mjs](build-site.mjs) to include it in navigation and search. |
+| Atlas and Obsidian Desktop | [Team decision](../docs/team-decision.md) follows the [Atlas demo](../integrations/obsidian/test/atlas.ts). The [plugin README](../integrations/obsidian/README.md) supplies the setup guide. |
 | Case, choices and responses | [berlin.html](../site/berlin.html), [berlin.js](../site/assets/berlin.js) and [berlin.css](../site/assets/berlin.css). The file links and debrief also work with scripts off. |
 | Evidence, field names and role | [Bureau vault](../examples/berlin-bureau/README.md), [config](../examples/berlin-bureau/.daftari/config.yaml) and [demo.mjs](../examples/berlin-bureau/demo.mjs). The exhibit list controls publication and the download. |
 | Playback, search and client settings | [site.js](../site/assets/site.js). Each film has a list of start times and destinations for the link below the player. |
@@ -45,13 +46,21 @@ To test the evidence against a built server, run these commands.
 ```bash
 npm run build
 node scripts/check-berlin.mjs
+node --import tsx scripts/check-atlas.mjs
+node_modules/.bin/tsx integrations/obsidian/replay.mts --check
 ```
 
-The check opens the ZIP, the source demo and both games as disposable
+The Berlin check opens the ZIP, the source demo and both games as disposable
 vaults. It checks the player settings, validates each file via `vault_read`,
 checks the four quotations against the source, compares the displayed
 conflict with the real response and searches by grade. Initial indexing may
 download the local embedding model. The check removes its temporary vaults.
+
+The Atlas check uses the Obsidian client against a temporary demo server.
+It compares the policy and objections with the guide, submits Dev’s
+qualification and verifies that Sam still sees the original policy. The
+separate replay checks when a change to the source affects a saved brief.
+Both use fictional data and remove the temporary vaults on exit.
 
 ## Review a change
 

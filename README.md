@@ -54,6 +54,9 @@ settles what to do tonight and leaves the dispute open.
 [watch the briefing](site/media/berlin.mp4). Then run the example to see
 how reading one report exposes the other through `vault_read`.
 
+**Try a team decision.** An Atlas customer asks for a return on
+day 21. The policy says 30 days. Operations says 14. [What can you promise?](docs/team-decision.md)
+
 ## Choose your path
 
 | I want to… | Start here |
