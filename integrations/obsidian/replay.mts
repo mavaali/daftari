@@ -285,6 +285,21 @@ try {
           open: after.contestedCount,
         };
       }
+      if (process.argv.includes("--check")) {
+        // Either writer can win the lease, or both can complete in sequence.
+        // An unknown outcome is never a safe invitation to submit again.
+        assert(acknowledged.length > 0, `No submission succeeded on ${path}`);
+        assert.deepEqual(authors, acknowledged, `Unexpected live positions on ${path}`);
+        assert.equal(live.contestedCount ?? 0, authors.length === 2 ? 1 : 0, path);
+        if (acknowledged.length === 1) {
+          assert.notEqual(refused, -1, `Unconfirmed submission on ${path}`);
+          if (n < 2) {
+            assert.deepEqual(afterReview, { authors: ["human:asha", "human:li"], open: 1 }, path);
+          }
+        } else {
+          assert.deepEqual(authors, ["human:asha", "human:li"], path);
+        }
+      }
       races.push({
         acknowledged,
         authors,

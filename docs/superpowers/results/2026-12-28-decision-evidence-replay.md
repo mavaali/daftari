@@ -62,9 +62,12 @@
 DAFTARI_REPLAY_547=1 node_modules/.bin/vitest run --disableConsoleIntercept --silent=false test/eval/decision-evidence-replay.test.ts
 ```
 
-| [DATA] Frozen input | SHA-256 of the written file |
+[DATA] The [published protocol](../specs/2026-12-28-decision-evidence-replay-protocol.md) replaces two sentences naming the requester and describing the absence of a default with “Both policies enter the comparison without a default.” The labels, fixtures and scoring rules are unchanged.
+
+| [DATA] Artifact | SHA-256 of the written file |
 | --- | --- |
-| Replay protocol | `db3e05c0a64edebd12f2264df32396bd50e354e5113cd27640ccf3a591545114` |
+| Protocol frozen before replay | `db3e05c0a64edebd12f2264df32396bd50e354e5113cd27640ccf3a591545114` |
+| Published protocol | `83662538fbf855984bcbb7bc1a2e84d9de4ebdedac4477762b4c1070c3423ce9` |
 | 3.17.0 baseline | `4a8cc260154ba3328fa6df60bb6957550400160268956785250600016f2294f4` |
 | 3.20.0 baseline | `cc2567be8b544284aecbe6e6028496dfa23dfc45f98b6e702505341241428aa3` |
 
