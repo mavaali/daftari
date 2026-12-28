@@ -10,8 +10,8 @@
 // The regression suite guards ranking quality; this suite guards "the server
 // a user installs actually boots and serves".
 
-import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -20,6 +20,26 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const CLI = resolve("dist/cli.js");
 const FIXTURE = resolve("test/fixtures/sample-vault");
+
+it("starts the desktop stdio entry through a symlinked install directory", () => {
+  const root = mkdtempSync(join(tmpdir(), "daftari-desktop-"));
+  try {
+    const link = join(root, "extension");
+    symlinkSync(resolve("."), link, process.platform === "win32" ? "junction" : "dir");
+    const { server } = JSON.parse(readFileSync(join(link, "manifest.json"), "utf8"));
+    // A missing vault reaches the server's argument checks. A skipped entry
+    // point would exit silently with status 0 and never answer the client.
+    const child = spawnSync(
+      process.execPath,
+      [join(link, server.entry_point), "--vault", join(root, "missing")],
+      { encoding: "utf8", timeout: 20_000 },
+    );
+    expect(child.status).toBe(1);
+    expect(child.stderr).toContain("vault directory not found");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 // Unique per run so repeated local runs never collide on paths.
 const RUN_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

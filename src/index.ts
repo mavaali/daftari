@@ -15,7 +15,6 @@
 // start the server.
 
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { GUEST_ROLE, resolveAccess } from "./access/rbac.js";
 import { materializeEdges } from "./curation/edges.js";
@@ -44,6 +43,7 @@ import { startWatcher, type VaultWatcher } from "./search/watcher.js";
 import { createServer, resolveToolExposure, SERVER_VERSION } from "./server.js";
 import { directoryExists } from "./storage/local.js";
 import { loadConfig, TOOL_TIERS, type ToolTier } from "./utils/config.js";
+import { isProcessEntryPoint } from "./utils/entry-point.js";
 
 // Read from package.json (via server.ts) so it can never drift from the
 // published version. Surfaced in the process lockfile for operator
@@ -502,8 +502,7 @@ function makeProgressReporter(): ReindexOptions {
 
 // Auto-run only when this module is the process entry point (e.g. `tsx
 // src/index.ts`). When imported (by cli.ts or tests) it stays inert.
-const entryUrl = pathToFileURL(process.argv[1] ?? "").href;
-if (import.meta.url === entryUrl) {
+if (isProcessEntryPoint(import.meta.url)) {
   main().catch((e) => {
     const reason = e instanceof Error ? (e.stack ?? e.message) : String(e);
     process.stderr.write(`daftari: fatal: ${reason}\n`);
