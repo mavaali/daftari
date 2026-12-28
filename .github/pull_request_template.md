@@ -1,3 +1,7 @@
+Bead: `<bead_id>`
+
+<!-- Replace <bead_id> with the tracking ID for this change. Keep the line above on its own so mavaali-reviewer can pick up the PR. -->
+
 ## Summary
 
 <!-- What changed and why. Link the issue / spec / plan doc if one exists. -->

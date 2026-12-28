@@ -294,6 +294,9 @@ The codebase is TypeScript and Node.js. Functions and types are preferred over
 classes; tool handlers return `Result<T, Error>` rather than throwing; tests
 mirror the `src/` structure.
 
+Before opening a PR, see [Pull requests](CONTRIBUTING.md#pull-requests)
+for the Beads ID the reviewer needs.
+
 ## Privacy and license
 
 Daftari runs locally by default and makes no network calls unless a vault opts
