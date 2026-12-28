@@ -23,6 +23,30 @@ import { type IntegrationConfig, PROVIDER_NAMES, type ProviderName } from "./typ
 const WEBHOOK_RENEWAL_LEAD_MILLISECONDS = 24 * 60 * 60 * 1000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MILLISECONDS = 5_000;
 
+// The only reconcile failure reasons that may reach the log. A closed set, so an
+// error that starts carrying provider data, a path or a secret is logged as
+// "unexpected error" instead of leaking.
+const LOGGABLE_RECONCILE_REASONS: ReadonlySet<string> = new Set([
+  "is already reconciling",
+  "is not authorized",
+  "cannot refresh expired tokens",
+  "token refresh failed",
+  "token refresh returned incomplete tokens",
+  "discovery failed",
+  "returned an invalid source",
+  "returned too many sources",
+  "returned duplicate source IDs",
+  "failed to append integration unavailable review",
+  "cannot read integration state envelope",
+  "cannot decrypt integration state",
+  "cannot write encrypted integration state",
+]);
+
+export function reconcileFailureReason(provider: ProviderName, error: Error): string {
+  const reason = error.message.replace(`integration provider ${provider} `, "");
+  return LOGGABLE_RECONCILE_REASONS.has(reason) ? reason : "unexpected error";
+}
+
 export type IntegrationAdapterFactory = (redirectUri: string) => ProviderAdapter;
 
 export interface IntegrationRuntimeAuthorization {
@@ -258,11 +282,8 @@ export function createConfiguredIntegrationRuntime(
     return false;
   }
 
-  // reconcileProvider's errors are fixed strings that already exclude provider
-  // response data, so the reason is safe to log.
   function reportReconcileFailure(provider: ProviderName, error: Error): void {
-    const reason = error.message.replace(`integration provider ${provider} `, "");
-    onError(`integration ${provider} reconcile failed: ${reason}`);
+    onError(`integration ${provider} reconcile failed: ${reconcileFailureReason(provider, error)}`);
   }
 
   async function cycle(): Promise<void> {
@@ -273,9 +294,9 @@ export function createConfiguredIntegrationRuntime(
       attemptedProviders.add(batch.provider);
       const adapter = adapters.find((candidate) => candidate.name === batch.provider);
       if (adapter === undefined) return err(new Error("integration queue provider is unavailable"));
-      if (!isConnected(adapter.name)) {
-        return err(new Error(`integration provider ${adapter.name} is not authorized`));
-      }
+      // Drop the event rather than fail the drain on every poll: connecting
+      // starts with a full discovery, which covers whatever it pointed at.
+      if (!isConnected(adapter.name)) return ok(undefined);
       const reconciled = await reconcileProvider(options.vaultRoot, adapter, deps, batch.hint);
       if (!reconciled.ok) {
         reportReconcileFailure(adapter.name, reconciled.error);

@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { err, ok } from "../../src/frontmatter/types.js";
 import type { ProviderAdapter } from "../../src/integrations/engine.js";
 import { createIntegrationQueue, integrationQueuePath } from "../../src/integrations/queue.js";
-import { createConfiguredIntegrationRuntime } from "../../src/integrations/runtime.js";
+import { integrationReviewPath } from "../../src/integrations/review.js";
+import {
+  createConfiguredIntegrationRuntime,
+  reconcileFailureReason,
+} from "../../src/integrations/runtime.js";
 import { writeIntegrationState } from "../../src/integrations/state.js";
 import type { IntegrationConfig } from "../../src/integrations/types.js";
 
@@ -269,6 +273,172 @@ describe("configured integration runtime", () => {
     await created.value.runOnce();
     expect(messages).toContain("integration google reconcile failed: discovery failed");
     expect(messages.join(" ")).not.toContain("provider body with secret");
+    await created.value.close();
+  });
+
+  const SECRET = "provider body with secret";
+  const expired = { accessTokenExpiresAt: "2020-01-01T00:00:00.000Z" };
+  const source = { id: "doc-1", revision: "1" };
+  const fail = async () => err(new Error(SECRET));
+  const thrown = async () => {
+    throw new Error(SECRET);
+  };
+  const failures: Array<{
+    name: string;
+    adapter?: Partial<ProviderAdapter>;
+    state?: Record<string, unknown>;
+    distill?: typeof distill;
+    breakReview?: boolean;
+    logged: string;
+  }> = [
+    { name: "discovery error", adapter: { discover: fail }, logged: "failed: discovery failed" },
+    { name: "discovery throw", adapter: { discover: thrown }, logged: "failed: discovery failed" },
+    {
+      name: "invalid source",
+      adapter: { discover: async () => ok([{ id: "", revision: SECRET }]) },
+      logged: "failed: returned an invalid source",
+    },
+    {
+      name: "duplicate sources",
+      adapter: {
+        discover: async () =>
+          ok([
+            { id: SECRET, revision: "1" },
+            { id: SECRET, revision: "1" },
+          ]),
+      },
+      logged: "failed: returned duplicate source IDs",
+    },
+    {
+      name: "token refresh error",
+      state: expired,
+      adapter: { refreshTokens: fail },
+      logged: "failed: token refresh failed",
+    },
+    {
+      name: "token refresh throw",
+      state: expired,
+      adapter: { refreshTokens: thrown },
+      logged: "failed: token refresh failed",
+    },
+    {
+      name: "terminal token refresh error",
+      state: expired,
+      adapter: { refreshTokens: async () => err(new Error(`status 400 ${SECRET}`)) },
+      logged: "failed: token refresh failed",
+    },
+    {
+      name: "incomplete refreshed tokens",
+      state: expired,
+      adapter: { refreshTokens: async () => ok({ accessToken: SECRET, refreshToken: "" }) },
+      logged: "failed: token refresh returned incomplete tokens",
+    },
+    {
+      name: "unavailable-source record",
+      state: {
+        sources: {
+          [SECRET]: {
+            id: SECRET,
+            revision: "1",
+            contentHash: "hash",
+            available: true,
+            lastSeenAt: "2026-08-23T12:00:00.000Z",
+          },
+        },
+      },
+      breakReview: true,
+      logged: "failed: failed to append integration unavailable review",
+    },
+    {
+      name: "fetch error",
+      adapter: { discover: async () => ok([source]), fetch: fail },
+      logged: "incomplete (1 source)",
+    },
+    {
+      name: "distill error",
+      adapter: {
+        discover: async () => ok([source]),
+        fetch: async () => ok({ ...source, text: "body" }) as never,
+      },
+      distill: fail as unknown as typeof distill,
+      logged: "incomplete (1 source)",
+    },
+  ];
+
+  it.each(failures)("keeps upstream error text out of the log: $name", async (failure) => {
+    const google = {
+      accessToken: "access",
+      refreshToken: "refresh",
+      sources: {},
+      ...failure.state,
+    };
+    expect(
+      writeIntegrationState(vault, { providers: { google }, oauthStates: {} } as never, KEY).ok,
+    ).toBe(true);
+    // A directory at the review log's path makes the append fail.
+    if (failure.breakReview) mkdirSync(integrationReviewPath(vault), { recursive: true });
+    const messages: string[] = [];
+    const created = createConfiguredIntegrationRuntime({
+      vaultRoot: vault,
+      config,
+      environment,
+      distill: failure.distill ?? distill,
+      adapterFactories: {
+        google: () => ({
+          ...factory({ discover: 0, ensure: 0 })("http://localhost/callback"),
+          ...failure.adapter,
+        }),
+      },
+      onError: (message) => messages.push(message),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(await created.value.start("http://127.0.0.1:8787")).toEqual(ok(undefined));
+    await created.value.runOnce();
+    await created.value.close();
+    expect(messages).toContain(`integration google reconcile ${failure.logged}`);
+    expect(messages.join(" ")).not.toContain(SECRET);
+  });
+
+  it("logs a reason only when it is on the fixed list", () => {
+    const reason = (message: string) => reconcileFailureReason("google", new Error(message));
+    expect(reason("integration provider google discovery failed")).toBe("discovery failed");
+    expect(reason(SECRET)).toBe("unexpected error");
+    expect(reason(`integration provider google discovery failed: ${SECRET}`)).toBe(
+      "unexpected error",
+    );
+  });
+
+  it("drops a queued update for a provider that was never connected", async () => {
+    expect(writeIntegrationState(vault, { providers: {}, oauthStates: {} }, KEY).ok).toBe(true);
+    const queue = createIntegrationQueue(vault);
+    expect(
+      queue.enqueue({ provider: "google", eventId: "evt-1", hint: { kind: "reconcile" } }).ok,
+    ).toBe(true);
+    const messages: string[] = [];
+    const spy = { discover: 0, ensure: 0 };
+    const created = createConfiguredIntegrationRuntime({
+      vaultRoot: vault,
+      config,
+      environment,
+      distill,
+      adapterFactories: { google: factory(spy) },
+      onError: (message) => messages.push(message),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(await created.value.start("http://127.0.0.1:8787")).toEqual(ok(undefined));
+    await created.value.runOnce();
+    await created.value.runOnce();
+    expect(messages).toEqual([expect.stringContaining("google is configured but not connected")]);
+    expect(queue.pending()).toEqual(ok([]));
+
+    const google = { accessToken: "access", refreshToken: "refresh", sources: {} };
+    expect(writeIntegrationState(vault, { providers: { google }, oauthStates: {} }, KEY).ok).toBe(
+      true,
+    );
+    await created.value.runOnce();
+    expect(spy.discover).toBe(1);
     await created.value.close();
   });
 
