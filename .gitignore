@@ -79,3 +79,6 @@ integrations/recall-bench/results/
 
 # Connector metadata queue temporary files (interrupted atomic writes).
 **/.daftari/integration-queue.json.tmp-*
+
+# beads (bd) lock file, created beside .beads/ on every run.
+.beads.gate.lock
