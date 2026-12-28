@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-28
+
+### Added
+
+- **Obsidian Desktop can connect to a team vault.** Search, inspect supporting sources and dissent, then preview and submit an attributed position to `daftari serve`. The server applies your role. Install the separate [Obsidian 0.1.1 ZIP](https://github.com/mavaali/daftari/releases/download/v3.21.0/daftari-obsidian-0.1.1.zip) using the [desktop setup guide](https://github.com/mavaali/daftari/blob/v3.21.0/integrations/obsidian/README.md).
+- **Remote MCP clients can discover the configured OAuth issuer.** Set `server.public_base_url` alongside the OAuth settings to publish protected resource metadata and advertise it on authentication challenges. See [deployment](https://github.com/mavaali/daftari/blob/v3.21.0/docs/deployment.md#oauth-discovery-for-remote-mcp-clients).
+
+### Fixed
+
+- **The [Claude Desktop bundle](https://github.com/mavaali/daftari/releases/download/v3.21.0/daftari-3.21.0.mcpb) uses matching native libraries.** The packer reads SQLite and Sharp versions from the lockfile and includes SQLite builds for Node 22 (22.13 or later), Node 24, and Electron 39 through 42 on Apple silicon and Windows x64. The stdio server also starts through a symlinked installation directory.
+- **POSIX restores keep literal backslashes in filenames.** A backup can contain both `notes\a.md` and `notes/a.md`. Restore keeps their contents and permissions separate. Sync stops before updating the backup if interpreting a backslash as a separator would create an ambiguous or excluded path. Windows cannot restore literal backslash names.
+- **Approved objections now appear alongside direct objections.** When a reviewer approves a new position submitted through `vault_assert`, Daftari records open disagreements under the contributor's identity. Read, search and citation warnings can surface the disagreement. The existing ruling and dissent recorded at ratification stay intact. A simulation leaves the live document and tension log untouched.
+- **Compiled inputs follow the revision the writer actually read.** If a policy changes between a tagged `vault_read` and a dependent write, the brief now warns about the change. A missing or ambiguous revision stays unchecked unless a subsequent change can be established. A save that reorders YAML or fills optional defaults can keep an unchanged claim compatible. A separate edit to the text or custom metadata still counts.
+- **LangGraph imports reuse the original note when a title changes.** Import planning matches stored provenance and uses stable names for new notes. Conflicting destinations and ambiguous matches stop the import before writes. Root imports keep `--collection .` in the plan and stay separate from named collections. Review `--plan` before applying an import.
+
+### Changed
+
+- `vault_consumes` and `vault_staleness` expose the observed input revision when known. Search can return `pendingUncheckedUpstream`, and receipts can report `cites-unchecked-upstream`. Clients that enumerate flags should allow the new value.
+- A live approval can return `tension_ids` or `tension_error`. On a logging error the position already landed. Inspect it and the tension log before taking further action.
+
+### Upgrade notes
+
+- If Git fails after an approved position reaches disk, its disagreement stays visible and the approval stays `applying`. Fix Git, verify the position, then use `vault_ratify` with `resolve_interrupted: "landed"` to finish without replaying the write.
+- Review and restage pending position proposals created by older servers. Those proposals lack the marker used for automatic conflict logging. Run the position integrity check in `vault_lint` to review historical gaps. Existing decisions and logs are never backfilled.
+- Older save-time input hashes cannot establish what an author read. To establish a fresh baseline, use a unique `run_id` for an intentional reread and its dependent write.
+
 ## [3.20.1] - 2026-11-26
 
 ### Security
