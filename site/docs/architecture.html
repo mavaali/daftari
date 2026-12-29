@@ -823,8 +823,8 @@ human <code>approve</code>s or <code>reject</code>s one pending action. On appro
 matching write tool, which auto-commits — <code>promote</code> → <code>vault_promote</code>,
 <code>deprecate</code> → <code>vault_deprecate</code>, <code>supersede</code> → <code>vault_supersede</code>,
 <code>unsupersede</code> → <code>vault_unsupersede</code>, <code>confidence-up</code> → <code>vault_set_confidence</code>, <code>merge</code> → <code>vault_merge</code> (the §11.4
-write tools). A dispatch failure, including a malformed proposed diff, leaves the
-action pending so it can be retried. (The legacy <code>ratified-pending-tool</code> status,
+write tools). A refusal before writing, including a malformed proposed diff, leaves
+the action pending for retry. (The legacy <code>ratified-pending-tool</code> status,
 from before §11.4 wired up the last three tools, is no longer produced.)</p>
 <p>Storage mirrors the rest of Daftari: an append-only canonical log at
 <code>.daftari/staged-actions.jsonl</code> is the source of truth, with a derived
@@ -851,22 +851,24 @@ the servers; each stages or ratifies only while holding the vault process lock
 vault, and is never SIGTERMed by a stdio start. <code>--propose</code> takes the lock
 before extraction, so a busy vault costs no LLM calls.</p>
 <p><strong>Interrupted approvals.</strong> An approve appends an <code>applying</code> record before it
-dispatches and its terminal <code>ratified</code> record after. A dispatch that fails, a
-shadow-mode dispatch, and a stale write each append a record that returns the
-action to <code>pending</code>, so a retry works as before. If the process dies between
-the write and the terminal record, the action stays <code>applying</code>. That status
+dispatches and its terminal <code>ratified</code> record after. A refusal before writing,
+including a stale write, or a shadow-mode dispatch returns the action to
+<code>pending</code>. If Git fails after the files are written or the process dies before
+the terminal record, the action stays <code>applying</code>. That status
 means "the write may or may not have landed": approve refuses it (it could
 apply twice), reject refuses it (it could stand over a landed write), the
 expiry sweep leaves it alone, and <code>vault_lint</code> lists it first with
-<code>interrupted: true</code>. A human inspects the target (<code>vault_read</code>,
-<code>vault_provenance</code>, <code>git log</code>) and calls <code>vault_ratify</code> with
+<code>interrupted: true</code>. A human inspects the target and any merge sources
+with <code>vault_read</code>, <code>vault_provenance</code>, <code>git diff HEAD</code> and <code>git log</code>, then calls
+<code>vault_ratify</code> with
 <code>resolve_interrupted: "landed"</code> — recorded as ratified, nothing re-applied — or
 <code>"not-landed"</code>, which returns it to <code>pending</code> to approve or reject again.
-"Landed" is checked, not taken on faith. The target must be on disk, and for an
-action that carries the content it writes (<code>write</code>, <code>merge</code>) its body must
-match the proposed body; otherwise the resolution is refused and points at
-<code>"not-landed"</code>. A crash can also fall between the write and its git commit,
-leaving the file on disk but uncommitted; "landed" then commits every path the
+For <code>"landed"</code>, the target must exist and its body must match the proposal
+for <code>write</code> and <code>merge</code>. For a merge, the resolver needs write access to
+all involved files. Each source other than the target must still be
+<code>superseded</code> and point to the target. Check for unrelated edits within those
+files before resolving because the checks cover only the links and proposed
+body. If Git failed, fix the Git problem first. Recovery commits every path the
 action writes that differs from <code>HEAD</code> (pathspec-scoped, so nothing else is
 swept in), authored as the approver whose write it was, under a <code>vault_ratify:</code>
 subject naming the action, before recording the decision. Vaults with
