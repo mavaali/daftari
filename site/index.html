@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Daftari — agent memory that records how sure it is</title>
-  <meta name="description" content="Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.">
+  <title>Daftari — shared AI memory that shows who disagrees</title>
+  <meta name="description" content="When two documents disagree, most AI assistants pick one and don’t tell you. Daftari is a shared memory that shows the source, the confidence and the dispute. Plain Markdown in Git that you own.">
   <link rel="canonical" href="https://daftari.dev/">
-  <meta property="og:title" content="Daftari — agent memory that records how sure it is">
-  <meta property="og:description" content="Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.">
+  <meta property="og:title" content="Daftari — shared AI memory that shows who disagrees">
+  <meta property="og:description" content="When two documents disagree, most AI assistants pick one and don’t tell you. Daftari is a shared memory that shows the source, the confidence and the dispute. Plain Markdown in Git that you own.">
   <meta property="og:url" content="https://daftari.dev/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://daftari.dev/assets/share.jpg">
@@ -44,27 +44,47 @@
 <main id="main" class="wrap">
   <section class="hero" aria-labelledby="intro">
     <div>
-      <p class="kicker">Open-source MCP server</p>
+      <p class="kicker">Shared memory for AI assistants</p>
       <h1 id="intro">Rent the brain.<br><em>Own the memory.</em></h1>
-      <p class="lead">Daftari gives AI agents a shared memory in Markdown and Git. Each claim carries its sources and confidence. When people disagree, Daftari keeps both sides of the dispute open.</p>
+      <p class="lead"><strong>Two documents disagree. Your AI picks one and doesn’t tell you.</strong> Daftari is a shared memory for AI assistants that shows the source, how sure it is, and who disagrees. It lives in plain files you own.</p>
       <div class="actions">
-        <a class="button" href="#quickstart">Get started <span aria-hidden="true">→</span></a>
-        <a class="play" href="media/helios.mp4" data-film="helios">Watch quickstart <time datetime="PT46S">0:46</time></a>
+        <a class="button" href="#dispute">See it catch a dispute <span aria-hidden="true">↓</span></a>
+        <a class="text-link" href="#quickstart">For developers: 5-minute quickstart</a>
       </div>
+      <p class="fine">Open source. Works with Claude, Codex and any MCP client.</p>
     </div>
     <a class="illustration" href="berlin.html" aria-label="Open the Berlin Bureau case">
       <img src="assets/ledger.webp" alt="A Berlin street rises from an open ledger. A red thread joins two pins on the pages." width="1536" height="1024" fetchpriority="high">
     </a>
   </section>
 
-  <section class="cinema" aria-labelledby="berlin">
-    <p class="kicker">Interactive case <span>/</span> Berlin Bureau, 1971</p>
-    <h2 id="berlin">Can AMBER cross tonight?</h2>
-    <p>Two informants disagree about a defector. Read four files, brief the station chief, then check what an agent can prove.</p>
-    <div class="actions">
-      <a class="button" href="berlin.html">Open the case <span aria-hidden="true">→</span></a>
-      <a class="play" href="media/berlin.mp4" data-film="berlin">Watch the film <time datetime="PT46S">0:46</time></a>
+  <section class="page-section dispute" id="dispute" aria-labelledby="dispute-title">
+    <p class="kicker">One question <span>/</span> Two memories</p>
+    <h2 id="dispute-title">Can she return it on day 21?</h2>
+    <p class="lead">A customer bought an Atlas device 21 days ago and wants to send it back. You ask your AI assistant what the company allows.</p>
+    <div class="verdicts">
+      <article class="before" aria-labelledby="before-title">
+        <h3 class="micro" id="before-title">Ordinary AI memory</h3>
+        <span class="stamp" aria-hidden="true">No source</span>
+        <blockquote>“Yes. Atlas customers have 30 days to return a device.”</blockquote>
+        <p class="shown">One line, stated as fact. No source. No sign that anyone objected.</p>
+        <p class="outcome"><strong>What happens next.</strong> You promise the return. Operations refuses it.</p>
+      </article>
+      <article class="after" aria-labelledby="after-title">
+        <h3 class="micro" id="after-title">The same assistant, reading from Daftari</h3>
+        <span class="stamp" aria-hidden="true">Disputed</span>
+        <blockquote>“I can’t promise that yet. The team is split.”</blockquote>
+        <dl class="shown">
+          <div><dt>Policy</dt><dd>30 days. Ratified by Jo.</dd></div>
+          <div><dt>Disputed</dt><dd>Li: “Operations confirms 14 days for all orders after the pilot.”</dd></div>
+          <div><dt>Source</dt><dd>The pilot terms, which expired on April 1, 2025.</dd></div>
+        </dl>
+        <p class="outcome"><strong>What happens next.</strong> You tell the customer you’re checking the terms that applied when she bought it. You ask the team who has the launch agreement.</p>
+      </article>
     </div>
+    <p class="verdict-note">Day 21 falls inside one window and outside the other. Daftari doesn’t pick a winner. It makes sure you see the dispute before you answer.</p>
+    <p class="fine">Both replies are illustrative. The names, quotes and dates come from the fictional Atlas demo.</p>
+    <a class="text-link" href="docs/team-decision.html">Walk through this case</a>
   </section>
 
   <section class="page-section" aria-labelledby="inside">
@@ -89,6 +109,16 @@
         <p>When a policy changes, link the old policy to its successor. Git keeps the earlier text. The next agent can follow the change.</p>
         <a class="text-link" href="docs/operator-workflows.html#reconstruct-past-belief-with-asof">Revisit a decision</a>
       </div>
+    </div>
+  </section>
+
+  <section class="cinema" aria-labelledby="berlin">
+    <p class="kicker">Interactive case <span>/</span> Berlin Bureau, 1971</p>
+    <h2 id="berlin">Can AMBER cross tonight?</h2>
+    <p>Two informants disagree about a defector. Read four files, brief the station chief, then check what an agent can prove.</p>
+    <div class="actions">
+      <a class="button" href="berlin.html">Open the case <span aria-hidden="true">→</span></a>
+      <a class="play" href="media/berlin.mp4" data-film="berlin">Watch the film <time datetime="PT46S">0:46</time></a>
     </div>
   </section>
 
