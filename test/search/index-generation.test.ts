@@ -25,6 +25,7 @@ import { embedQuery, resetProviderForTests, setProviderForTests } from "../../sr
 import { startWatcher, type VaultWatcher } from "../../src/search/watcher.js";
 import {
   allDocumentPaths,
+  deleteDocument,
   getDocument,
   getMeta,
   type IndexDb,
@@ -259,6 +260,42 @@ describe("index publication (#535)", () => {
     unwrap(await reindexVault(root));
     expect(await isIndexFresh(root)).toBe(true);
   });
+  it("keeps an unchanged parse skip fresh and detects a repair or a missing valid row", async () => {
+    writeFileSync(join(root, "broken.md"), "---\ntitle: [\n---\n\ntext\n");
+    const result = unwrap(await reindexVault(root));
+    expect(result.skipped.map((file) => file.path)).toEqual(["broken.md"]);
+    expect(inspect(allDocumentPaths)).toEqual(["a.md", "b.md"]);
+    expect(await isIndexFresh(root)).toBe(true);
+    inspect((db) => deleteDocument(db, "b.md"));
+    expect(await isIndexFresh(root)).toBe(false);
+    unwrap(await indexDocument(root, "b.md"));
+    expect(await isIndexFresh(root)).toBe(true);
+    put("broken.md", "fixed");
+    expect(await isIndexFresh(root)).toBe(false);
+    unwrap(await indexDocument(root, "broken.md"));
+    expect(body("broken.md")).toBe("fixed");
+    expect(await isIndexFresh(root)).toBe(true);
+  });
+
+  it("never certifies a skipped file whose bytes could not be verified", async () => {
+    const storage = await import("../../src/storage/local.js");
+    const read = storage.readFile;
+    const failed = vi.spyOn(storage, "readFile").mockImplementation(async (path) => {
+      if (path === join(root, "b.md")) return err(new Error("unreadable"));
+      return read(path);
+    });
+    try {
+      const result = unwrap(await reindexVault(root));
+      expect(result.skipped.map((file) => file.path)).toEqual(["b.md"]);
+      expect(await isIndexFresh(root)).toBe(false);
+    } finally {
+      failed.mockRestore();
+    }
+    expect(await isIndexFresh(root)).toBe(false);
+    unwrap(await reindexVault(root));
+    expect(await isIndexFresh(root)).toBe(true);
+  });
+
   it("rolls back a row replacement if the manifest update fails", async () => {
     const previous = inspect((db) => getMeta(db, "vault_manifest"));
     inspect((db) =>

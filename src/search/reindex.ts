@@ -147,12 +147,25 @@ function sameIndexInputs(vaultRoot: string, staged: DaftariConfig): boolean {
 // Keep the same bounded I/O fan-out for staging and verification (#7).
 const REINDEX_IO_CONCURRENCY = 8;
 
-async function buildManifest(vaultRoot: string): Promise<Manifest | null> {
+async function buildManifest(
+  vaultRoot: string,
+  indexed?: ReadonlySet<string>,
+): Promise<Manifest | null> {
   const list = await listFiles(vaultRoot);
   if (!list.ok) return null;
   const entries = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, async (path) => {
     const snapshot = await readSnapshot(vaultRoot, path);
     if (snapshot.kind === "unstable") return null;
+    // A full rebuild records versions for readable parse failures too.
+    // At startup re-parse only paths without a row. A valid document
+    // missing from SQLite is stale even when its version still matches.
+    if (
+      indexed &&
+      !indexed.has(path) &&
+      snapshot.kind === "read" &&
+      parseDocument(snapshot.text).ok
+    )
+      return null;
     return [path, snapshot.version] as const;
   });
   return entries.every((entry) => entry !== null) ? Object.fromEntries(entries) : null;
@@ -208,14 +221,15 @@ export async function isIndexFresh(vaultRoot: string): Promise<boolean> {
   if (!dbResult.ok) return false;
   const db = dbResult.value;
   try {
-    if (documentCount(db) === 0) return false;
+    const indexed = new Set(allDocumentPaths(db));
+    if (indexed.size === 0) return false;
     if (
       getMeta(db, INDEXED_FIELDS_META_KEY) !== indexedFieldsFingerprint(config.value.indexedFields)
     ) {
       return false;
     }
     if (!getMeta(db, MANIFEST_META_KEY)) return false;
-    const current = await buildManifest(vaultRoot);
+    const current = await buildManifest(vaultRoot, indexed);
     if (
       !current ||
       Object.values(current).includes(null) ||
@@ -225,7 +239,7 @@ export async function isIndexFresh(vaultRoot: string): Promise<boolean> {
     const stored = readManifest(db);
     return (
       stored !== null &&
-      Object.keys(stored).length === documentCount(db) &&
+      [...indexed].every((path) => Object.hasOwn(stored, path)) &&
       manifestsMatch(stored, current)
     );
   } finally {
