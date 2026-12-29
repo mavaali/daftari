@@ -174,7 +174,16 @@ export interface StageActionInput {
   assertedPositionId?: string;
 }
 
+// Only the applying journal record carries these canonical paths and
+// content hashes. They never enter the public staged action or SQLite row.
+export interface MergeVersion {
+  path: string;
+  before: string | null;
+  after: string;
+}
+
 export interface DecisionInput {
+  mergeVersions?: MergeVersion[];
   status: StagedActionStatus;
   ratifiedAt: string;
   ratifiedBy: string;
@@ -240,6 +249,7 @@ interface RawRecord {
   asserted_position_id?: string;
   // Forensic note on a reopening `pending` record (8i1l); collapse ignores it.
   reopen_reason?: string;
+  merge_versions?: MergeVersion[];
 }
 
 function readRawRecords(vaultRoot: string): RawRecord[] {
@@ -649,6 +659,9 @@ function appendDecisionChecked(
       : {
           id,
           status: decision.status,
+          ...(decision.status === "applying" && decision.mergeVersions
+            ? { merge_versions: decision.mergeVersions }
+            : {}),
           ratified_at: decision.ratifiedAt,
           ratified_by: decision.ratifiedBy,
           ...(decision.reason ? { ratification_reason: decision.reason } : {}),
@@ -789,6 +802,38 @@ export async function getStagedActionById(
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
     return err(new Error(`cannot read staged action: ${reason}`));
+  }
+}
+
+// Read only the latest decision. An older attempt's inputs cannot certify a
+// new one. Legacy applying records lack versions, malformed ones fail closed.
+export function applyingMergeVersions(
+  vaultRoot: string,
+  id: string,
+): Result<MergeVersion[] | null> {
+  try {
+    const record = readRawRecords(vaultRoot)
+      .reverse()
+      .find((r) => r.id === id);
+    if (record?.status !== "applying") return err(new Error("merge is no longer applying"));
+    const versions = record.merge_versions;
+    if (versions === undefined) return ok(null);
+    const hash = (v: unknown) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+    if (
+      !Array.isArray(versions) ||
+      versions.some(
+        (v) =>
+          !v ||
+          typeof v.path !== "string" ||
+          !(v.before === null || hash(v.before)) ||
+          !hash(v.after),
+      )
+    ) {
+      return err(new Error("invalid merge versions in applying record"));
+    }
+    return ok(versions);
+  } catch (e) {
+    return err(e instanceof Error ? e : new Error(String(e)));
   }
 }
 
