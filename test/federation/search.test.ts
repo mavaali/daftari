@@ -2,10 +2,10 @@
 // vault's own policy, RRF fusion across the final rank lists, alias-prefixed
 // round-trippable paths, and the `vaults` scope parameter.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccessContext } from "../../src/access/rbac.js";
 import { clearMountRegistry, loadMounts, setMountRegistry } from "../../src/federation/mounts.js";
 import type { HybridSearchResult } from "../../src/search/hybrid.js";
@@ -112,6 +112,41 @@ afterEach(() => {
 });
 
 describe("federated vault_search", () => {
+  it("reuses verified mount rows across both search tools and refreshes a changed source", async () => {
+    await mountRef();
+    const seed = "research:pricing/zephyr-pricing.md";
+    const search = (query: string) =>
+      vaultSearch(canonical, { query, vaults: ["research"] }, LOCAL_ANALYST);
+    const cold = await search("zephyrmark");
+    expect(cold.ok && cold.value.hits.map((hit) => hit.path)).toEqual([seed]);
+    const local = await import("../../src/storage/local.js");
+    const reads = vi.spyOn(local, "readFile");
+    try {
+      const warm = await search("zephyrmark");
+      expect(warm.ok && warm.value.hits.map((hit) => hit.path)).toEqual([seed]);
+      const related = await vaultSearchRelated(
+        canonical,
+        { path: seed, vaults: ["research"] },
+        LOCAL_ANALYST,
+      );
+      expect(related.ok).toBe(true);
+      const root = realpathSync(refRoot);
+      expect(reads.mock.calls.filter(([path]) => path.startsWith(root))).toEqual([]);
+
+      writeFileSync(
+        join(refRoot, "pricing", "zephyr-pricing.md"),
+        doc("Updated plan", "pricing", "The quartzmark price is $60/month."),
+      );
+      const edited = await search("quartzmark");
+      expect(edited.ok && edited.value.hits.map((hit) => hit.path)).toEqual([seed]);
+      expect(reads).toHaveBeenCalledWith(join(root, "pricing", "zephyr-pricing.md"));
+      const retired = await search("zephyrmark");
+      expect(retired.ok && retired.value.hits).toEqual([]);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it("validates and applies a shared filter in every selected vault", async () => {
     await mountRef();
     const result = await vaultSearch(

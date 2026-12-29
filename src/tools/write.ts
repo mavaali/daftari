@@ -632,14 +632,8 @@ async function performWrite(params: {
       await writeFile(params.absPath, params.fileText, "utf-8");
 
       const indexed = await indexDocument(params.vaultRoot, params.relPath);
-      // Tell the fs.watch reactive indexer (search/watcher.ts) that this
-      // path was just written by Daftari itself, so the chokidar `add` /
-      // `change` event the writeFile above will trigger is dropped instead
-      // of queuing a redundant indexDocument() call. The TTL is short
-      // (~1s), so a *real* external edit that lands a moment later is at
-      // worst skipped once and picked up by the next edit — last-writer
-      // wins, like every other path here.
-      noteSelfWrite(params.absPath);
+      // Only suppress an event that still matches our successful write.
+      if (indexed.ok) noteSelfWrite(params.absPath, params.fileText);
 
       let commitHash: string | null = null;
       let commitError: Error | null = null;
@@ -3487,7 +3481,7 @@ export async function vaultMerge(
     for (const w of writes) {
       const indexed = await indexDocument(vaultRoot, w.relPath);
       if (!indexed.ok) allIndexed = false;
-      noteSelfWrite(w.absPath);
+      if (indexed.ok) noteSelfWrite(w.absPath, w.fileText);
       await recordProvenance(vaultRoot, {
         tool: "vault_merge",
         file: w.relPath,

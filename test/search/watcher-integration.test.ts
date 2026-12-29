@@ -1,7 +1,7 @@
 // fs.watch reactive indexer — integration with the real index db.
 //
 // Unlike watcher.test.ts (which uses an injected indexFn spy), these tests
-// drive the real defaultDeleteFn against an actual SQLite index to verify:
+// drive the real indexer against an actual SQLite index to verify:
 //   - unlink evicts the document AND patches the freshness manifest, so the
 //     next startup does NOT see a missing-on-disk entry as drift.
 //   - external `change` actually re-runs indexDocument() and the new content
@@ -14,9 +14,9 @@
 //     start site for clarity).
 
 import { EventEmitter } from "node:events";
-import { writeFile } from "node:fs/promises";
+import { unlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ok } from "../../src/frontmatter/types.js";
 import { markIndexing, markIndexReady, resetIndexState } from "../../src/search/index-state.js";
 import { LOCAL_MINILM_DIM } from "../../src/search/providers/local-minilm.js";
@@ -66,8 +66,6 @@ describe("watcher integration with index db", () => {
     const w = startWatcher(vault, {
       watcherFactory: () => fake as never,
       debounceMs: 20,
-      // Use the real deleteFn (default) so we exercise the manifest patch.
-      statFn: async () => ({ exists: false }),
     });
 
     // Sanity: the doc and its manifest entry are present before the unlink.
@@ -75,23 +73,22 @@ describe("watcher integration with index db", () => {
     const opened = openIndexDb(vault, LOCAL_MINILM_DIM);
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
-    expect(getDocument(opened.value, target)).not.toBeNull();
-    const manifestBefore = JSON.parse(getMeta(opened.value, "vault_manifest") ?? "{}");
-    expect(manifestBefore[target]).toBeDefined();
-    opened.value.close();
+    const db = opened.value;
+    try {
+      expect(getDocument(db, target)).not.toBeNull();
+      const manifestBefore = JSON.parse(getMeta(db, "vault_manifest") ?? "{}");
+      expect(manifestBefore[target]).toBeDefined();
 
-    fake.emit("unlink", osPath(join(vault, target)));
-    await sleep(80);
-
-    const opened2 = openIndexDb(vault, LOCAL_MINILM_DIM);
-    expect(opened2.ok).toBe(true);
-    if (!opened2.ok) return;
-    expect(getDocument(opened2.value, target)).toBeNull();
-    const manifestAfter = JSON.parse(getMeta(opened2.value, "vault_manifest") ?? "{}");
-    expect(manifestAfter[target]).toBeUndefined();
-    opened2.value.close();
-
-    await w.close();
+      await unlink(join(vault, target));
+      fake.emit("unlink", osPath(join(vault, target)));
+      // The real stat and delete can outlive a fixed sleep on a busy runner.
+      await vi.waitFor(() => expect(getDocument(db, target)).toBeNull(), { timeout: 5_000 });
+      const manifestAfter = JSON.parse(getMeta(db, "vault_manifest") ?? "{}");
+      expect(manifestAfter[target]).toBeUndefined();
+    } finally {
+      db.close();
+      await w.close();
+    }
   }, 60_000);
 
   it("queues events while a full reindex is in progress", async () => {
@@ -121,8 +118,9 @@ describe("watcher integration with index db", () => {
     // directly (no re-debounce — one timer per event, not one per debounceMs
     // interval until the reindex finishes).
     markIndexReady();
-    await sleep(80);
-    expect(calls).toEqual(["pricing/helios-consumption-pricing.md"]);
+    await vi.waitFor(() => expect(calls).toEqual(["pricing/helios-consumption-pricing.md"]), {
+      timeout: 5_000,
+    });
 
     await w.close();
   }, 60_000);
@@ -166,19 +164,17 @@ ${marker} body content.
     );
 
     fake.emit("change", osPath(abs));
-    // Watcher debounce (20) + indexDocument (no embedding model load needed
-    // since chunks are cached; allow a generous slack for the dispatch path
-    // and SQLite write).
-    await sleep(800);
-
     const opened = openIndexDb(vault, LOCAL_MINILM_DIM);
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
-    const doc = getDocument(opened.value, target);
-    expect(doc).not.toBeNull();
-    expect(doc?.content).toContain(marker);
-    opened.value.close();
-
-    await w.close();
+    const db = opened.value;
+    try {
+      await vi.waitFor(() => expect(getDocument(db, target)?.content).toContain(marker), {
+        timeout: 5_000,
+      });
+    } finally {
+      db.close();
+      await w.close();
+    }
   }, 60_000);
 });
