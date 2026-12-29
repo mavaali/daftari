@@ -1,7 +1,7 @@
 // fs.watch reactive indexer — integration with the real index db.
 //
 // Unlike watcher.test.ts (which uses an injected indexFn spy), these tests
-// drive the real defaultDeleteFn against an actual SQLite index to verify:
+// drive the real indexer against an actual SQLite index to verify:
 //   - unlink evicts the document AND patches the freshness manifest, so the
 //     next startup does NOT see a missing-on-disk entry as drift.
 //   - external `change` actually re-runs indexDocument() and the new content
@@ -14,7 +14,7 @@
 //     start site for clarity).
 
 import { EventEmitter } from "node:events";
-import { writeFile } from "node:fs/promises";
+import { unlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ok } from "../../src/frontmatter/types.js";
@@ -66,8 +66,6 @@ describe("watcher integration with index db", () => {
     const w = startWatcher(vault, {
       watcherFactory: () => fake as never,
       debounceMs: 20,
-      // Use the real deleteFn (default) so we exercise the manifest patch.
-      statFn: async () => ({ exists: false }),
     });
 
     // Sanity: the doc and its manifest entry are present before the unlink.
@@ -80,6 +78,7 @@ describe("watcher integration with index db", () => {
     expect(manifestBefore[target]).toBeDefined();
     opened.value.close();
 
+    await unlink(join(vault, target));
     fake.emit("unlink", osPath(join(vault, target)));
     await sleep(80);
 

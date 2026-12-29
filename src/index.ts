@@ -256,14 +256,20 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 }
 
 // The index/watcher bootstrap shared by stdio main() and `daftari serve`
-// (#5): freshness check, cheap jsonl re-materialization on the fresh path,
-// background reindex otherwise, watcher start either way. Returns once the
+// (#5): start the watcher, check freshness, then re-materialize the journals
+// or rebuild the index in the background. Returns once the
 // FOREGROUND work is done — the reindex itself runs on unawaited in the
 // background, alongside the live transport.
 export async function startVaultServices(
   vaultRoot: string,
   opts: { warmEmbeddings: boolean; watch: boolean },
 ): Promise<void> {
+  // Observe changes before the first scan. The watcher holds notifications
+  // through freshness verification and any background rebuild.
+  markIndexing();
+  maybeStartWatcher(vaultRoot, opts.watch);
+  await activeWatcher?.ready;
+  if (shuttingDown) return;
   const fresh = await isIndexFresh(vaultRoot);
   if (fresh) {
     process.stderr.write(`daftari: index is up to date — skipping reindex\n`);
@@ -289,35 +295,25 @@ export async function startVaultServices(
     }
     // Fresh index means a fully-cached state: no embedding work was done, so
     // the model is still cold. Warm it in the background (if config allows)
-    // so the first user search does not pay the ~500ms cold start. Then
-    // start the watcher to catch out-of-band edits going forward.
+    // so the first user search does not pay the ~500ms cold start.
     if (opts.warmEmbeddings) {
       void runBackgroundWarm();
     }
-    maybeStartWatcher(vaultRoot, opts.watch);
     return;
   }
 
   // Background reindex. The promise is intentionally not awaited — the
   // caller returns once the transport is up, and the indexing pass runs to
   // completion alongside the live server.
-  markIndexing();
-  process.stderr.write(`daftari: starting background reindex…\n`);
-  void runBackgroundReindex(vaultRoot, opts.warmEmbeddings, () => {
-    maybeStartWatcher(vaultRoot, opts.watch);
-  });
+  process.stderr.write("daftari: starting background reindex…\n");
+  void runBackgroundReindex(vaultRoot, opts.warmEmbeddings);
 }
 
 // Reference held so a SIGTERM / SIGINT can close the watcher cleanly. One
 // per process — the server runs against one vault for its lifetime.
 let activeWatcher: VaultWatcher | null = null;
 
-// Set once a signal-driven shutdown begins. Two jobs: (1) stop a watcher from
-// starting after shutdown has run — the background reindex's onDone fires the
-// watcher start AFTER the transport is up, so a SIGTERM that lands mid-reindex
-// would otherwise spawn a fresh watcher post-shutdown and pin the event loop
-// open forever; (2) make the intent explicit that we are tearing down. See
-// the SIGTERM-during-reindex hang (takeover left two writers on one vault).
+// A signal during watcher startup must not start new background work.
 let shuttingDown = false;
 
 // Install once, regardless of whether the watcher starts. The lock release
@@ -379,7 +375,7 @@ export function installShutdownHandlers(
       releaseLock(vaultRoot);
       // Terminate deterministically. Relying on the event loop to drain does
       // not work when a SIGTERM lands mid-reindex: the unawaited background
-      // reindex keeps running and open handles (and the post-reindex watcher)
+      // reindex keeps running and open handles
       // pin the loop, so the process hangs past the takeover's SIGTERM grace,
       // leaving two instances writing one vault's index.db. Exiting is safe
       // here because the index is SQLite/WAL with per-batch-committed,
@@ -401,9 +397,6 @@ export function installShutdownHandlers(
 // a config that disables it. Idempotent: a second call is a no-op while the
 // first watcher is still alive.
 function maybeStartWatcher(vaultRoot: string, watchEnabled: boolean): void {
-  // A signal-driven shutdown may have already run (e.g. SIGTERM during the
-  // background reindex, whose onDone calls this). Never start a watcher after
-  // that — it would re-pin the event loop the shutdown is trying to release.
   if (shuttingDown) return;
   if (!watchEnabled) {
     process.stderr.write(`daftari: vault watcher disabled (watch: false in config)\n`);
@@ -428,11 +421,7 @@ async function runBackgroundWarm(): Promise<void> {
   }
 }
 
-async function runBackgroundReindex(
-  vaultRoot: string,
-  warmEmbeddings: boolean,
-  onDone?: () => void,
-): Promise<void> {
+async function runBackgroundReindex(vaultRoot: string, warmEmbeddings: boolean): Promise<void> {
   try {
     const reindexed = await reindexVault(vaultRoot, makeProgressReporter());
     if (reindexed.ok) {
@@ -464,13 +453,6 @@ async function runBackgroundReindex(
     const reason = e instanceof Error ? (e.stack ?? e.message) : String(e);
     markIndexError(reason);
     process.stderr.write(`daftari: warning: background indexer crashed: ${reason}\n`);
-  } finally {
-    // Start the watcher only after the full reindex pass finishes — the
-    // dispatch() guard inside watcher.ts would queue events while the
-    // global status is "indexing", but starting after avoids the
-    // bookkeeping and keeps the startup ordering obvious: transport,
-    // freshness/reindex, watcher.
-    onDone?.();
   }
 }
 

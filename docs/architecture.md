@@ -398,16 +398,24 @@ chunks are evicted from the index *and* the path is removed from the
 freshness manifest — so the next startup's manifest-vs-disk check does not
 see the missing entry as drift.
 
-Daftari's own writes are suppressed from the watcher path: after a
-write-path tool's in-process `indexDocument()` returns, the absolute path
-is added to a short-lived "self-write" set, and the watcher silently drops
-the chokidar event that follows. Without this the file would be indexed
-twice.
+The watcher starts before the startup scan and queues changes through a
+rebuild. At most 16 paths run at once. A second event for a busy path
+replaces its queued event. Daftari suppresses its own notification only
+when the saved bytes still match. Indexers share pending embeddings by
+provider and chunk hash, with at most two provider calls in flight.
+Interactive search bypasses that queue.
 
-The startup freshness check (#36 — manifest mtimes vs. disk) remains as
-the reconciliation backstop: if the watcher drops events (chokidar /
-FSEvents are not 100% reliable on large vaults), the next startup catches
-the drift and triggers a full reindex.
+A file version covers the Markdown and its filesystem identity. The
+indexer checks the version again after embedding and saves the staged
+version alongside the document in one SQLite transaction. A full rebuild
+checks additions and deletions too. If files keep changing through three
+attempts, Daftari reports an error and leaves the last complete index in
+place. Run `vault_reindex` after the writes settle.
+
+At startup, Daftari reads and hashes the files to check the manifest.
+This catches missed notifications and edits that preserve modification
+times. The first start with an older timestamp-only manifest rebuilds the
+index, reusing cached embeddings.
 
 Which is the promise from the top of this layer, now earned: the markdown files
 are the single source of truth, and everything in this section — the FTS5
