@@ -7,7 +7,8 @@
   const choices = document.querySelector(".choices");
   const result = document.querySelector("#result");
   const reset = document.querySelector(".reset");
-  const feedback = document.querySelector("#feedback");
+  const outcomes = [...document.querySelectorAll(".outcome")];
+  const claims = [...desk.querySelectorAll(".claims li")];
   const call = document.querySelector("#call");
 
   function show(index, focus) {
@@ -20,10 +21,21 @@
       papers[i].hidden = i !== index;
     });
     progress.textContent = read.size + " / " + files.length + " opened";
+    mark();
     if (focus) {
       papers[index].querySelector("h2").focus({ preventScroll: true });
       const anchor = window.matchMedia("(max-width: 740px)").matches ? papers[index] : desk;
       anchor.scrollIntoView({ block: "start" });
+    }
+  }
+
+  // Red-pen each line of the draft once the file that tests it has been opened.
+  function mark() {
+    for (const claim of claims) {
+      const checked = read.has(Number(claim.dataset.file));
+      claim.toggleAttribute("data-checked", checked);
+      if (claim.classList.contains("omitted")) claim.hidden = !checked;
+      else claim.querySelector(".pen").hidden = !checked;
     }
   }
 
@@ -34,27 +46,26 @@
     if (location.hash === "#decision" && !initial) call.focus({ preventScroll: true });
   }
 
-  const responses = {
-    send: "The go order only authorized planning. FR-027 stops the operation, regardless of NIGHTINGALE’s grade.",
-    plant: "You stopped the crossing, but the chief’s order says nothing conclusive about AMBER’s identity.",
-    hold: "That’s supported. You separated the chief’s order from the two conflicting claims."
-  };
   choices.hidden = false;
   choices.addEventListener("click", event => {
     const choice = event.target.closest("[data-answer]");
     if (!choice) return;
     for (const button of choices.children) button.setAttribute("aria-pressed", String(button === choice));
-    feedback.textContent = responses[choice.dataset.answer];
+    let shown;
+    for (const outcome of outcomes) {
+      outcome.hidden = outcome.dataset.for !== choice.dataset.answer;
+      if (!outcome.hidden) shown = outcome;
+    }
     result.open = true;
     reset.hidden = false;
-    if (feedback.getBoundingClientRect().bottom > innerHeight) feedback.scrollIntoView({ block: "center" });
+    if (shown.getBoundingClientRect().bottom > innerHeight) shown.scrollIntoView({ block: "center" });
   });
 
   reset.addEventListener("click", () => {
     read.clear();
     result.open = false;
     reset.hidden = true;
-    feedback.textContent = "";
+    for (const outcome of outcomes) outcome.hidden = true;
     for (const button of choices.children) button.setAttribute("aria-pressed", "false");
     history.replaceState(null, "", "#fr-014");
     show(0, true);

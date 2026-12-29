@@ -57,6 +57,52 @@
 .reset { margin-top: 1rem; color: var(--red); text-decoration: underline; min-height: 44px; }
 .evidence pre { margin: .85rem 0 1.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .evidence .chapters { margin-top: 1.75rem; }
+.note { font-size: .95rem; color: var(--muted); margin-top: .9rem; }
+.case-intro p.note { font-size: .95rem; margin-top: .55rem; }
+.draft { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(1.8rem, 5vw, 4.5rem); align-items: center; padding-bottom: clamp(2.4rem, 4vw, 3.6rem); }
+.memo {
+  position: relative; background: var(--white); border: 1px solid #d5d0be; padding: clamp(1.4rem, 2.8vw, 2.4rem);
+  transform: rotate(-.6deg);
+  box-shadow: 3px 4px 0 #f5f0e5, 4px 5px 0 #cfc7b3, 2px 15px 24px #45331518;
+}
+.memo .micro { border-bottom: 1px solid var(--rule); padding: 0 6.5rem 1rem 0; margin-bottom: 1.3rem; }
+.memo .micro span, .tension-card .micro span { opacity: .6; margin-inline: .3em; }
+.memo :is(h2, h3) { font-size: clamp(1.7rem, 2.9vw, 2.5rem); letter-spacing: -.04em; }
+.memo ol { font: 1rem/1.5 var(--mono); padding-left: 1.6rem; margin-block: 1.3rem; display: grid; gap: .7rem; color: var(--ink); }
+.memo-by { font-size: .95rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: .9rem; }
+.memo.after { transform: rotate(.4deg); box-shadow: inset 0 5px 0 var(--red), 3px 4px 0 #f5f0e5, 4px 5px 0 #cfc7b3, 2px 15px 24px #45331518; margin-bottom: 2.2rem; }
+.verdict-stamp {
+  display: inline-block; font: 700 .78rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase;
+  padding: .45rem .6rem .38rem; border: 2px solid; border-radius: .18rem; color: var(--red); transform: rotate(-5deg);
+}
+.memo .verdict-stamp { position: absolute; top: 1.1rem; right: 1.2rem; }
+.memo:not(.after) .verdict-stamp { color: var(--muted); transform: rotate(5deg); }
+.draft-ask h2 { margin-bottom: .8rem; }
+.draft-ask .actions { margin-top: 1.5rem; gap: .6rem 1.6rem; }
+.claims { border-bottom: 1px solid #c8c3b5; padding-bottom: 1rem; margin-bottom: .4rem; }
+.claims .micro { color: #605e54; margin-bottom: .55rem; }
+.claims ol { list-style: none; padding: 0; display: grid; gap: .7rem; font-size: .98rem; line-height: 1.35; }
+.claims li[data-strike][data-checked] > span { text-decoration: line-through; color: var(--muted); }
+.pen { display: block; font: italic 500 1.06rem/1.25 var(--serif); color: var(--red); margin-top: .15rem; }
+.choices button span { font-weight: 430; }
+.choices button strong { display: block; color: inherit; }
+.outcome { position: relative; margin-top: 1.2rem; padding: 1.3rem 1.3rem 1.1rem; background: var(--white); border: 1px solid #d5d0be; box-shadow: inset 4px 0 0 var(--red); }
+.outcome.good { box-shadow: inset 4px 0 0 #2f6b47; }
+.outcome.good .verdict-stamp { color: #2f6b47; }
+.outcome h3 { font-size: clamp(1.45rem, 2.1vw, 1.8rem); margin: .9rem 0 .6rem; }
+.outcome p + p { margin-top: .7rem; }
+#result { margin-top: 1.2rem; }
+.bridge { margin-top: clamp(2.2rem, 4vw, 3.4rem); padding: 1.2rem 1.4rem; background: var(--tint); border-left: 3px solid var(--red); font-size: 1.14rem; }
+.tension-card { border: 1px solid #d5d0be; background: var(--white); padding: clamp(1.2rem, 2.2vw, 1.7rem); }
+.tension-card > .micro { margin-bottom: 1rem; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--rule); margin-bottom: 1rem; }
+.sides > div { padding: 1rem 1rem 1.1rem 0; }
+.sides > div + div { padding-left: 1rem; border-left: 1px dashed var(--red); }
+.sides small { font: .76rem/1.4 var(--mono); color: #59574f; }
+.sides .by { justify-content: flex-start; margin-top: .3rem; }
+.claim { font: 500 clamp(1.25rem, 1.8vw, 1.5rem)/1.2 var(--serif); color: var(--ink); letter-spacing: -.02em; margin-top: .5rem; }
+.tension-card details { margin-top: 1rem; }
+.tension-card details p { margin-top: .8rem; font-size: 1rem; }
 @media (max-width: 950px) {
   .case-intro { padding-bottom: 1.75rem; }
   .desk { grid-template-columns: 31% 1fr; }
@@ -84,4 +130,10 @@
   .papers aside { padding: .85rem; }
   .original { font-size: .96rem; }
   .decision { padding-top: 3.5rem; }
+  .draft { grid-template-columns: minmax(0, 1fr); }
+  .claims { margin-top: .9rem; }
+  .memo, .memo.after { transform: none; }
+  .memo ol { font-size: .93rem; }
+  .sides { grid-template-columns: 1fr; }
+  .sides > div + div { padding-left: 0; border-left: 0; border-top: 1px dashed var(--red); }
 }
