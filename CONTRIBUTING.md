@@ -107,6 +107,12 @@ provenance.
    git push origin v1.31.0
    ```
 
+The same tag creates the GitHub Release page and attaches the `.mcpb`
+desktop bundle to it. daftari.dev points Claude Desktop users at the latest
+release for that file. If the `pack-mcpb` or `attach-mcpb` job fails, re-run
+it, or run `npm run pack:mcpb` on an Apple silicon Mac and upload the file
+with `gh release upload`.
+
 After npm publishes, the `mcp-registry` job checks the exact public package
 name, version and `mcpName` before logging in. It waits up to ten minutes
 across npm visibility checks and MCP retries. Only an explicitly retryable
