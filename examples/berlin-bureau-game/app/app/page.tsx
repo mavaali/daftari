@@ -31,7 +31,9 @@ export default function Page() {
         const err = await res.text().catch(() => "");
         setMessages((m) => {
           const copy = [...m];
-          copy[copy.length - 1] = { role: "assistant", content: `[transmission error] ${err}` };
+          // 429 and 503 carry a plain notice for the player (rate limit, closed for the day).
+          const notice = res.status === 429 || res.status === 503;
+          copy[copy.length - 1] = { role: "assistant", content: notice ? err : `[transmission error] ${err}` };
           return copy;
         });
         return;

@@ -1,3 +1,4 @@
+import { CLOSED, admit, clientAddress, isDisabled, readLimits, sameOrigin } from "@/lib/guard";
 import { buildSystemPrompt } from "@/lib/system-prompt";
 
 export const runtime = "nodejs";
@@ -8,21 +9,41 @@ const DEFAULT_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4
 
 type Msg = { role: "user" | "assistant"; content: string };
 
+const refuse = (status: number, message: string) =>
+  new Response(message, { status, headers: { "Cache-Control": "no-store" } });
+
 export async function POST(req: Request) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     return new Response("Server missing OPENROUTER_API_KEY", { status: 500 });
   }
 
+  // Every check below runs before any money is spent upstream.
+  if (isDisabled(process.env)) return refuse(503, CLOSED);
+  if (!sameOrigin(req.headers)) return refuse(403, "Open the game in a browser to play.");
+  const limits = readLimits(process.env);
+  if (Number(req.headers.get("content-length") ?? 0) > limits.maxBodyBytes) {
+    return refuse(413, "That message is too long.");
+  }
+
   let body: { messages?: Msg[] };
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (raw.length > limits.maxBodyBytes) return refuse(413, "That message is too long.");
+    body = JSON.parse(raw);
   } catch {
-    return new Response("Bad request", { status: 400 });
+    return refuse(400, "Bad request");
   }
   const history = (body.messages ?? []).filter(
     (m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string",
   );
+  if (history.length === 0 || history[history.length - 1].role !== "user") return refuse(400, "Bad request");
+  if (history.length > limits.maxTurns) {
+    return refuse(409, "This case has run long. Start a new game to keep playing.");
+  }
+  const verdict = admit(clientAddress(req.headers), Date.now(), limits);
+  if (!verdict.ok) return refuse(verdict.status, verdict.message);
+
   // Guard against abuse: cap history length and per-message size.
   const trimmed = history.slice(-40).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
 
@@ -43,10 +64,13 @@ export async function POST(req: Request) {
   });
 
   if (!upstream.ok || !upstream.body) {
+    // Log the provider's reply for the operator; never send it to the player.
     const text = await upstream.text().catch(() => "");
-    return new Response(`GM upstream error (${upstream.status}): ${text.slice(0, 500)}`, {
-      status: 502,
-    });
+    console.error(`GM upstream error (${upstream.status}): ${text.slice(0, 500)}`);
+    // 402 and 403 are how OpenRouter reports an exhausted or capped key.
+    if (upstream.status === 402 || upstream.status === 403) return refuse(503, CLOSED);
+    if (upstream.status === 429) return refuse(503, "The line is busy. Try again in a minute.");
+    return refuse(502, "The line to the Bureau dropped. Try again.");
   }
 
   // Re-stream OpenRouter SSE as a plain-text token stream to the client.
