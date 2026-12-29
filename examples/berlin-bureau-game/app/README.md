@@ -67,7 +67,7 @@ models have not been tested as game masters for this case.
    list, one code per person. A request without a listed code is refused
    before anything is spent. Delete a code to withdraw it. With no codes set,
    nobody can play. `NEXT_PUBLIC_INVITE_URL` sets where the start screen's
-   "Ask for a code" link goes.
+   "Ask for a code" link goes; it defaults to a private request form.
 3. **Leave the request limits on.** Each code gets 8 requests a minute and 60 a
    day (about two games), the instance serves 400 a day, and a game ends
    after 80 messages. At the default model that is roughly $4 a day per code
@@ -75,9 +75,14 @@ models have not been tested as game masters for this case.
 4. **Know the kill switch.** Set `GM_DISABLED=1` in the host's environment to
    close the game at once.
 
-The default "Ask for a code" link opens a new issue on the daftari repository.
-Issues are public. Send the code privately, not as a reply on the issue: a
-code posted there can be used by anyone who reads it.
+The default "Ask for a code" link opens the maintainer's private request form,
+which asks for a name, an email address and how the person found Daftari.
+Responses are visible only to the form's owner. **The form does not send an
+email when someone asks.** Check its responses regularly, or people will ask
+and hear nothing. Send each code by email to the address given.
+
+If you run your own copy, set `NEXT_PUBLIC_INVITE_URL` to your own form or a
+`mailto:` link. Otherwise requests for your game go to the maintainer.
 
 An invitation code is a shared secret sent by the browser. Anyone a player
 gives it to can play on it, and it draws on that code's daily limit.
