@@ -408,14 +408,22 @@ Interactive search bypasses that queue.
 A file version covers the Markdown and its filesystem identity. The
 indexer checks the version again after embedding and saves the staged
 version alongside the document in one SQLite transaction. A full rebuild
-checks additions and deletions too. If files keep changing through three
-attempts, Daftari reports an error and leaves the last complete index in
-place. Run `vault_reindex` after the writes settle.
+checks additions and deletions too. On retry it verifies the whole file
+set and reuses parsed documents with matching versions and configuration.
+If files keep changing through three attempts, Daftari reports an error
+and leaves the last complete index in place. Run `vault_reindex` after
+the writes settle.
 
 At startup, Daftari reads and hashes the files to check the manifest.
 This catches missed notifications and edits that preserve modification
 times. The first start with an older timestamp-only manifest rebuilds the
 index, reusing cached embeddings.
+
+An unreadable file with a stable filesystem identity gets an omission
+marker. Each startup and mount check tries the read again. If the same
+file remains unreadable and everything else matches, Daftari warns at
+startup and reuses the partial index. It cannot certify that index as
+fresh. A changed identity or restored access triggers a rebuild.
 
 Which is the promise from the top of this layer, now earned: the markdown files
 are the single source of truth, and everything in this section — the FTS5

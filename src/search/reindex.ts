@@ -64,7 +64,7 @@ import {
 import { normalizeIsoDate } from "../utils/dates.js";
 import { sha256Hex } from "../utils/hash.js";
 import { tokenize } from "./bm25.js";
-import { readSnapshot } from "./file-version.js";
+import { readSnapshot, UNREADABLE_PREFIX } from "./file-version.js";
 import { embedForIndex } from "./index-embeddings.js";
 import { chunkText, getProvider } from "./vector.js";
 
@@ -155,7 +155,7 @@ async function buildManifest(
   if (!list.ok) return null;
   const entries = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, async (path) => {
     const snapshot = await readSnapshot(vaultRoot, path);
-    if (snapshot.kind === "unstable") return null;
+    if (snapshot.kind === "unstable" || snapshot.kind === "missing") return null;
     // A full rebuild records versions for readable parse failures too.
     // At startup re-parse only paths without a row. A valid document
     // missing from SQLite is stale even when its version still matches.
@@ -210,38 +210,37 @@ function manifestsMatch(a: Manifest, b: Manifest): boolean {
   return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path]);
 }
 
-// Returns true when the persisted index already reflects every markdown file
-// on disk: doc count is non-zero, a manifest exists, and every file's version
-// matches the stored value. Used by `main()` to skip a 20+ minute re-embed
-// pass on every restart of a vault that hasn't changed.
+// A repeated read failure can leave the same row absent across restarts.
+// Reuse the readable rows, but never certify an incomplete index as fresh.
 export async function isIndexFresh(vaultRoot: string): Promise<boolean> {
+  return (await checkStartupIndex(vaultRoot)) === "fresh";
+}
+
+export async function checkStartupIndex(vaultRoot: string): Promise<"fresh" | "partial" | "stale"> {
   const config = loadConfig(vaultRoot);
-  if (!config.ok) return false;
+  if (!config.ok) return "stale";
   const dbResult = openIndexForActiveProvider(vaultRoot);
-  if (!dbResult.ok) return false;
+  if (!dbResult.ok) return "stale";
   const db = dbResult.value;
   try {
     const indexed = new Set(allDocumentPaths(db));
-    if (indexed.size === 0) return false;
     if (
       getMeta(db, INDEXED_FIELDS_META_KEY) !== indexedFieldsFingerprint(config.value.indexedFields)
     ) {
-      return false;
+      return "stale";
     }
-    if (!getMeta(db, MANIFEST_META_KEY)) return false;
+    if (!getMeta(db, MANIFEST_META_KEY)) return "stale";
     const current = await buildManifest(vaultRoot, indexed);
-    if (
-      !current ||
-      Object.values(current).includes(null) ||
-      !sameIndexInputs(vaultRoot, config.value)
-    )
-      return false;
+    if (!current || !sameIndexInputs(vaultRoot, config.value)) return "stale";
     const stored = readManifest(db);
-    return (
-      stored !== null &&
-      [...indexed].every((path) => Object.hasOwn(stored, path)) &&
-      manifestsMatch(stored, current)
-    );
+    if (!stored || !manifestsMatch(stored, current)) return "stale";
+    for (const path of indexed) {
+      if (!Object.hasOwn(stored, path) || stored[path]?.startsWith(UNREADABLE_PREFIX))
+        return "stale";
+    }
+    const versions = Object.values(current);
+    if (versions.length === 0 || versions.includes(null)) return "stale";
+    return versions.some((v) => v?.startsWith(UNREADABLE_PREFIX)) ? "partial" : "fresh";
   } finally {
     db.close();
   }
@@ -409,9 +408,11 @@ async function stageOne(
   vaultRoot: string,
   relPath: string,
   config: DaftariConfig,
+  previous?: StageOutcome,
 ): Promise<StageOutcome> {
   const snapshot = await readSnapshot(vaultRoot, relPath);
   if (snapshot.kind !== "read") return snapshot;
+  if (previous?.version === snapshot.version) return previous;
   const parsed = parseDocument(snapshot.text);
   if (!parsed.ok)
     return { kind: "skipped", reason: parsed.error.message, version: snapshot.version };
@@ -478,6 +479,7 @@ async function stageOne(
 async function stageDocuments(
   vaultRoot: string,
   config: DaftariConfig,
+  prior: Map<string, StageOutcome>,
 ): Promise<
   Result<
     {
@@ -501,14 +503,16 @@ async function stageDocuments(
   // stageOne never throws (failures come back as "skipped" outcomes), and
   // mapWithConcurrency returns outcomes in input order, so the buckets below
   // are filled in exactly the order the serial loop produced.
-  const outcomes = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, (relPath) =>
-    stageOne(vaultRoot, relPath, config),
-  );
+  const outcomes = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, async (relPath) => {
+    const outcome = await stageOne(vaultRoot, relPath, config, prior.get(relPath));
+    prior.set(relPath, outcome);
+    return outcome;
+  });
   for (let i = 0; i < list.value.length; i++) {
     const relPath = list.value[i] ?? "";
     const one = outcomes[i];
     if (!one) continue;
-    if (one.kind === "unstable") return ok(null);
+    if (one.kind === "unstable" || one.kind === "missing") return ok(null);
     manifest[relPath] = one.version;
     if (one.kind !== "staged") {
       skipped.push({ path: relPath, reason: one.reason });
@@ -556,11 +560,18 @@ export async function reindexVault(
   vaultRoot: string,
   opts: ReindexOptions = {},
 ): Promise<Result<ReindexResult, Error>> {
-  // Retry from the committed embedding cache on drift, keeping the last
-  // complete index available. A busy vault must not cause an infinite loop.
+  // Retry only changed inputs. Recheck all versions and the path set, but
+  // reuse parsed documents for this config and already committed embeddings.
+  // A permanently busy vault must not publish stale rows or retry forever.
+  const prior = new Map<string, StageOutcome>();
+  let lastConfig: DaftariConfig | undefined;
   let banked = 0;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const pass = await rebuildPass(vaultRoot, opts);
+    const config = loadConfig(vaultRoot);
+    if (!config.ok) return config;
+    if (lastConfig !== config.value) prior.clear();
+    lastConfig = config.value;
+    const pass = await rebuildPass(vaultRoot, opts, config.value, prior);
     if ("retry" in pass) {
       banked += pass.retry;
       continue;
@@ -574,10 +585,10 @@ export async function reindexVault(
 async function rebuildPass(
   vaultRoot: string,
   opts: ReindexOptions,
+  config: DaftariConfig,
+  prior: Map<string, StageOutcome>,
 ): Promise<Result<ReindexResult> | { retry: number }> {
-  const config = loadConfig(vaultRoot);
-  if (!config.ok) return config;
-  const staging = await stageDocuments(vaultRoot, config.value);
+  const staging = await stageDocuments(vaultRoot, config, prior);
   if (!staging.ok) return staging;
   if (!staging.value) return { retry: 0 };
   const { manifest, staged, skipped, invalidFrontmatter } = staging.value;
@@ -678,7 +689,7 @@ async function rebuildPass(
       !current ||
       !manifestsMatch(manifest, current) ||
       before !== getMeta(db, MANIFEST_META_KEY) ||
-      !sameIndexInputs(vaultRoot, config.value) ||
+      !sameIndexInputs(vaultRoot, config) ||
       provider !== getProvider()
     ) {
       return { retry: committedEmbeds };
@@ -712,7 +723,7 @@ async function rebuildPass(
       setMeta(db, "vector_enabled", String(vectorEnabled));
       setMeta(db, "embedding_dim", String(provider.dim));
       setMeta(db, "embedding_model", provider.id);
-      setMeta(db, INDEXED_FIELDS_META_KEY, indexedFieldsFingerprint(config.value.indexedFields));
+      setMeta(db, INDEXED_FIELDS_META_KEY, indexedFieldsFingerprint(config.indexedFields));
       writeManifest(db, manifest);
       return { chunkCount, orphansRemoved };
     })();

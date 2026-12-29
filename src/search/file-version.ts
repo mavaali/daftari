@@ -10,9 +10,14 @@ export function fileStamp(absPath: string): string | null {
   return st ? [st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(":") : null;
 }
 
+// A repeatable omission is distinct from a content hash. Always try the
+// read again, even if the file stamp and the failure marker are unchanged.
+export const UNREADABLE_PREFIX = "unreadable:";
+
 type Snapshot =
   | { kind: "read"; text: string; version: string }
-  | { kind: "missing" | "unstable" | "failed"; reason: string; version: null };
+  | { kind: "failed"; reason: string; version: string | null }
+  | { kind: "missing" | "unstable"; reason: string; version: null };
 
 export async function readSnapshot(vaultRoot: string, relPath: string): Promise<Snapshot> {
   const resolved = resolveVaultPath(vaultRoot, relPath);
@@ -24,7 +29,8 @@ export async function readSnapshot(vaultRoot: string, relPath: string): Promise<
     const file = await readFile(path);
     if (before !== fileStamp(path))
       return { kind: "unstable", reason: "file changed while reading", version: null };
-    if (!file.ok) return { kind: "failed", reason: file.error.message, version: null };
+    if (!file.ok)
+      return { kind: "failed", reason: file.error.message, version: UNREADABLE_PREFIX + before };
     // A restored timestamp or coarse clock alone cannot certify the parsed bytes.
     return { kind: "read", text: file.value, version: sha256Hex(`${before}\0${file.value}`) };
   } catch (e) {

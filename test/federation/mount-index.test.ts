@@ -14,8 +14,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ensureMountIndexFresh, reindexMount } from "../../src/federation/mount-index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  buildMountIndexes,
+  ensureMountIndexFresh,
+  reindexMount,
+} from "../../src/federation/mount-index.js";
 import {
   clearMountRegistry,
   loadMounts,
@@ -131,6 +135,34 @@ describe("per-mount index location", () => {
     expect(result.value.vectorEnabled).toBe(false);
     expect(result.value.embeddedCount).toBe(0);
     expect(result.value.chunkCount).toBeGreaterThan(0);
+  });
+
+  it("warns once at startup and reuses a partial mount while the same file remains unreadable", async () => {
+    const { mounts } = await mountRef("lexical");
+    const mount = mounts.get("research");
+    if (!mount?.root) throw new Error("mount not loaded");
+    const off = join(mount.root, "pricing", "unreadable.md");
+    writeFileSync(off, doc("Plan Max", "Costs $90/month."));
+    const local = await import("../../src/storage/local.js");
+    const read = local.readFile;
+    const failed = vi
+      .spyOn(local, "readFile")
+      .mockImplementation((path) =>
+        path === off ? Promise.resolve({ ok: false, error: new Error("unreadable") }) : read(path),
+      );
+    try {
+      expect(await reindexMount(mount)).toMatchObject({ ok: true, value: { documentCount: 1 } });
+      const log: string[] = [];
+      await buildMountIndexes([mount], (line) => log.push(line));
+      expect(log).toEqual([expect.stringContaining("partial index")]);
+      expect(await ensureMountIndexFresh(mount)).toEqual({ ok: true, value: null });
+    } finally {
+      failed.mockRestore();
+    }
+    expect(await ensureMountIndexFresh(mount)).toMatchObject({
+      ok: true,
+      value: { documentCount: 2 },
+    });
   });
 
   it("ensureMountIndexFresh builds once, then no-ops while the mount is unchanged", async () => {

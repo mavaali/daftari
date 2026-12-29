@@ -32,7 +32,7 @@ import {
   setIndexProgress,
 } from "./search/index-state.js";
 import {
-  isIndexFresh,
+  checkStartupIndex,
   type ReindexOptions,
   reindexVault,
   reindexWarnings,
@@ -267,12 +267,23 @@ export async function startVaultServices(
   // Observe changes before the first scan. The watcher holds notifications
   // through freshness verification and any background rebuild.
   markIndexing();
-  maybeStartWatcher(vaultRoot, opts.watch);
-  await activeWatcher?.ready;
-  if (shuttingDown) return;
-  const fresh = await isIndexFresh(vaultRoot);
-  if (fresh) {
-    process.stderr.write(`daftari: index is up to date — skipping reindex\n`);
+  let status: Awaited<ReturnType<typeof checkStartupIndex>>;
+  try {
+    maybeStartWatcher(vaultRoot, opts.watch);
+    await activeWatcher?.ready;
+    if (shuttingDown) return;
+    status = await checkStartupIndex(vaultRoot);
+  } catch (error) {
+    // Wake queued watcher work and any vault_reindex waiting for startup.
+    markIndexError(error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+  if (status !== "stale") {
+    process.stderr.write(
+      status === "fresh"
+        ? "daftari: index is up to date — skipping reindex\n"
+        : "daftari: warning: previously skipped files are still unreadable — reusing the partial index\n",
+    );
     markIndexReady();
     // A fresh index skips the reindex that would otherwise rebuild the
     // staged-actions table from its jsonl, so do that one cheap step here:

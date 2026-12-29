@@ -10,7 +10,7 @@
 
 import { err, ok, type Result } from "../frontmatter/types.js";
 import type { ReindexOptions, ReindexResult } from "../search/reindex.js";
-import { isIndexFresh, reindexVault } from "../search/reindex.js";
+import { checkStartupIndex, reindexVault } from "../search/reindex.js";
 import type { LoadedMount } from "./mounts.js";
 
 // The reindex posture every mount build shares: never ingest the referenced
@@ -31,15 +31,22 @@ export async function reindexMount(mount: LoadedMount): Promise<Result<ReindexRe
 }
 
 // Brings one mount's index up to date if the manifest-vs-disk check says it
-// drifted; a fresh index is a no-op. Used at startup and as the lazy gate
-// before a federated search touches the mount.
+// drifted. A repeatable read failure leaves the same document omitted.
+// Warn at startup without rerunning the build on every federated search.
 export async function ensureMountIndexFresh(
   mount: LoadedMount,
+  notice?: (line: string) => void,
 ): Promise<Result<ReindexResult | null, Error>> {
   if (mount.root === null) {
     return err(new Error(`mount "${mount.alias}" is unavailable — its path was not found`));
   }
-  if (await isIndexFresh(mount.root)) return ok(null);
+  const status = await checkStartupIndex(mount.root);
+  if (status !== "stale") {
+    const message =
+      status === "fresh" ? "index is up to date" : "reusing partial index with unreadable files";
+    notice?.(`mount "${mount.alias}": ${message}`);
+    return ok(null);
+  }
   const rebuilt = await reindexVault(mount.root, mountReindexOptions(mount));
   if (!rebuilt.ok) return rebuilt;
   return ok(rebuilt.value);
@@ -56,7 +63,7 @@ export async function buildMountIndexes(
 ): Promise<void> {
   for (const mount of mounts) {
     if (mount.root === null) continue;
-    const result = await ensureMountIndexFresh(mount);
+    const result = await ensureMountIndexFresh(mount, notice);
     if (!result.ok) {
       notice(`mount "${mount.alias}": index build failed: ${result.error.message}`);
     } else if (result.value !== null) {
@@ -64,8 +71,6 @@ export async function buildMountIndexes(
         `mount "${mount.alias}": indexed ${result.value.documentCount} docs, ` +
           `${result.value.chunkCount} chunks (vectors ${result.value.vectorEnabled ? "on" : "off"})`,
       );
-    } else {
-      notice(`mount "${mount.alias}": index is up to date`);
     }
   }
 }

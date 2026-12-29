@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { err, ok, type Result } from "../../src/frontmatter/types.js";
 import {
+  getIndexStatus,
   getInflightPaths,
   markIndexing,
   markIndexReady,
@@ -326,22 +327,62 @@ describe("index publication (#535)", () => {
     expect(await isIndexFresh(root)).toBe(true);
   });
 
-  it("never certifies a skipped file whose bytes could not be verified", async () => {
+  it("reports a startup failure instead of leaving the tools waiting for indexing", async () => {
+    const watchers = await import("../../src/search/watcher.js");
+    const { startVaultServices } = await import("../../src/index.js");
+    const start = vi.spyOn(watchers, "startWatcher").mockImplementationOnce(() => {
+      throw new Error("watcher startup failed");
+    });
+    try {
+      await expect(
+        startVaultServices(root, { watch: true, warmEmbeddings: false }),
+      ).rejects.toThrow("watcher startup failed");
+      expect(getIndexStatus()).toMatchObject({ status: "error", error: "watcher startup failed" });
+    } finally {
+      start.mockRestore();
+    }
+  });
+
+  it("skips a redundant startup rebuild without certifying an unreadable file", async () => {
+    const indexing = await import("../../src/search/reindex.js");
+    const { startVaultServices } = await import("../../src/index.js");
     const storage = await import("../../src/storage/local.js");
     const read = storage.readFile;
     const failed = vi.spyOn(storage, "readFile").mockImplementation(async (path) => {
       if (path === join(root, "b.md")) return err(new Error("unreadable"));
       return read(path);
     });
+    const rebuild = vi.spyOn(indexing, "reindexVault");
+    async function restart() {
+      await startVaultServices(root, { watch: false, warmEmbeddings: false });
+      await until(() => getIndexStatus().status !== "indexing");
+      expect(getIndexStatus().status).toBe("ready");
+    }
     try {
       const result = unwrap(await reindexVault(root));
       expect(result.skipped.map((file) => file.path)).toEqual(["b.md"]);
+      rebuild.mockClear();
+      await restart();
+      expect(rebuild).not.toHaveBeenCalled();
+      expect(body("b.md")).toBeUndefined();
+      expect(await isIndexFresh(root)).toBe(false);
+      put("b.md", "changed while unreadable");
+      await restart();
+      expect(rebuild).toHaveBeenCalledTimes(1);
+      expect(await isIndexFresh(root)).toBe(false);
+      // The omission marker still matters if no other documents remain.
+      unlinkSync(join(root, "a.md"));
+      await restart();
+      await restart();
+      expect(rebuild).toHaveBeenCalledTimes(2);
       expect(await isIndexFresh(root)).toBe(false);
     } finally {
       failed.mockRestore();
+      rebuild.mockRestore();
     }
     expect(await isIndexFresh(root)).toBe(false);
-    unwrap(await reindexVault(root));
+    await restart();
+    expect(body("b.md")).toBe("changed while unreadable");
     expect(await isIndexFresh(root)).toBe(true);
   });
 
@@ -363,6 +404,29 @@ describe("index publication (#535)", () => {
     expect(await isIndexFresh(root)).toBe(false);
   });
 
+  it("only reparses changed files when a rebuild retries after embedding", async () => {
+    const parser = await import("../../src/frontmatter/parser.js");
+    const parse = vi.spyOn(parser, "parseDocument");
+    put("a.md", "replace me");
+    put("b.md", "stable input");
+    let edited = false;
+    try {
+      unwrap(
+        await reindexVault(root, {
+          onProgress: () => {
+            if (!edited) put("a.md", "new bytes");
+            edited = true;
+          },
+        }),
+      );
+      expect(body()).toBe("new bytes");
+      expect(body("b.md")).toBe("stable input");
+      expect(parse.mock.calls.filter(([text]) => text.includes("stable input"))).toHaveLength(1);
+      expect(await isIndexFresh(root)).toBe(true);
+    } finally {
+      parse.mockRestore();
+    }
+  });
   it("keeps the last complete index on repeated drift and reuses committed cache batches", async () => {
     let n = 0;
     put("a.md", "unstable 0");
@@ -500,7 +564,6 @@ describe("index publication (#535)", () => {
       watcher = realStart(vault, opts);
       return watcher;
     });
-    const { getIndexStatus } = await import("../../src/search/index-state.js");
     pause = block();
     put("a.md", "cold");
     try {
@@ -559,6 +622,31 @@ describe("index publication (#535)", () => {
     expect(await isIndexFresh(root)).toBe(true);
   });
 
+  it("restages unchanged files when the projected fields change during a retry", async () => {
+    const file = join(root, "b.md");
+    writeFileSync(file, readFileSync(file, "utf8").replace("---\n", "---\npriority: 9\n"));
+    put("a.md", "new bytes");
+    unwrap(
+      await reindexVault(root, {
+        onProgress: () =>
+          writeFileSync(
+            join(root, ".daftari/config.yaml"),
+            "schema_extensions:\n  priority:\n    type: number\nindexed_fields: [priority]\n",
+          ),
+      }),
+    );
+    expect(
+      inspect((db) =>
+        db
+          .prepare(
+            "SELECT number_value FROM document_fields WHERE field='priority' AND path='b.md'",
+          )
+          .pluck()
+          .get(),
+      ),
+    ).toBe(9);
+    expect(await isIndexFresh(root)).toBe(true);
+  });
   it("cannot certify rows projected under the previous indexed fields", async () => {
     const path = join(root, "a.md");
     put("a.md", "new policy");
