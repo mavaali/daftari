@@ -265,7 +265,7 @@ video::cue { font-size: 94%; }
   .hero { grid-template-columns: 100%; padding-block: 2.7rem 2rem; gap: 2.25rem; }
   .hero h1 { font-size: min(12.6vw, 4.65rem); }
   .verdicts { grid-template-columns: 100%; gap: 1.6rem; }
-  .verdicts article { transform: none; }
+  .verdicts article, .verdicts .after { transform: none; }
   .hero .lead { margin-top: 1rem; max-width: 29em; padding: 0; }
   .illustration { width: min(100%, 32rem); margin: 0 auto; }
   .actions { margin-top: 1.45rem; }
