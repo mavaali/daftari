@@ -35,7 +35,7 @@ import {
 } from "../curation/review-log.js";
 import { recordShadowAction } from "../curation/shadow.js";
 import { resolveVaultSourceRef } from "../curation/source-refs.js";
-import { stageActionWithConflictCheck } from "../curation/staged-actions.js";
+import { type MergeVersion, stageActionWithConflictCheck } from "../curation/staged-actions.js";
 import { closesSupersedeLoop, type SupersedeEdit } from "../curation/supersede-chains.js";
 import { sourceReadable, sourceVerifiable } from "../curation/tension-access.js";
 import {
@@ -86,6 +86,7 @@ import {
   collectionOfPath,
   matchesIgnoreList,
   readFile,
+  readFileIfPresent,
   resolveVaultPath,
 } from "../storage/local.js";
 import {
@@ -2954,6 +2955,11 @@ interface MergeSnapshot {
   contentHash: string | null;
 }
 
+const interruptedMerge = Symbol("interruptedMerge");
+export function isInterruptedMerge(error: Error): boolean {
+  return interruptedMerge in error;
+}
+
 // Combines two source documents into a target and supersedes both sources to
 // point at it. Mechanical, not generative: the merged body is supplied by the
 // caller (a human at ratification, or the loop) — vault_merge never synthesizes
@@ -2968,6 +2974,8 @@ export async function vaultMerge(
   vaultRoot: string,
   args: Record<string, unknown>,
   access?: AccessContext,
+  // Internal ratification hook. Never populated from tool arguments.
+  beforeWrite?: (versions: MergeVersion[]) => Promise<Result<void>>,
 ): Promise<Result<WriteResult, Error>> {
   const ready = requireIndexReady();
   if (!ready.ok) return ready;
@@ -3381,6 +3389,7 @@ export async function vaultMerge(
   // acquired under one holder cannot self-conflict. Never re-mint at the
   // release loop below.
   const holder = mintLeaseHolder(agent.value);
+  let writeStarted = false;
 
   try {
     for (const relPath of lockPaths) {
@@ -3395,8 +3404,9 @@ export async function vaultMerge(
     // stale too. Compliant writers cannot change the files between this check
     // and the writes below because they must acquire one of the held locks.
     for (const [relPath, snapshot] of mergeSnapshots) {
-      const current = await readFile(snapshot.absPath);
-      const currentHash = current.ok ? sha256Hex(current.value) : null;
+      const current = await readFileIfPresent(snapshot.absPath);
+      if (!current.ok) return current;
+      const currentHash = current.value === null ? null : sha256Hex(current.value);
       if (currentHash !== snapshot.contentHash) {
         return err(
           new Error(
@@ -3431,14 +3441,19 @@ export async function vaultMerge(
       return err(new Error(`${LEAK_GATE_PREFIX} ${targetPath.value}: ${gate.reason}`));
     }
 
-    // Write all files, then a single git commit. This is NOT crash-atomic on
-    // the disk-write phase: like the single-file write path (performWrite), a
-    // throw mid-loop — or a commit() failure after the files are on disk —
-    // leaves the working tree dirty and uncommitted. For merge the dirty state
-    // can be a *partial* merge (target written, a source not yet superseded),
-    // which a later reindex/watcher would pick up. The git commit itself is
-    // atomic, and the one-process invariant plus human-gated ratification keep
-    // this window small; a full pre-write snapshot/rollback is deferred.
+    // Under the complete lease set, bind this attempt to both the inputs and
+    // the serialized outputs before even the first write can truncate a file.
+    if (beforeWrite) {
+      const versions: MergeVersion[] = [];
+      for (const w of writes) {
+        const input = mergeSnapshots.get(w.relPath);
+        if (!input) return err(new Error("vault_merge: missing input snapshot"));
+        versions.push({ path: w.relPath, before: input.contentHash, after: sha256Hex(w.fileText) });
+      }
+      const marked = await beforeWrite(versions);
+      if (!marked.ok) return marked;
+    }
+    writeStarted = true;
     for (const w of writes) {
       await mkdir(dirname(w.absPath), { recursive: true });
       await writeFile(w.absPath, w.fileText, "utf-8");
@@ -3515,7 +3530,28 @@ export async function vaultMerge(
     });
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
-    return err(new Error(`vault_merge failed: ${reason}`));
+    const failure = new Error(`vault_merge failed: ${reason}`);
+    if (writeStarted) {
+      // A rejected writeFile can still leave an empty or truncated file.
+      // Reopen only on positive evidence that every original is intact.
+      for (const snapshot of mergeSnapshots.values()) {
+        const current = await readFileIfPresent(snapshot.absPath);
+        if (
+          !current.ok ||
+          (current.value === null ? null : sha256Hex(current.value)) !== snapshot.contentHash
+        ) {
+          return err(
+            Object.assign(
+              new Error(
+                `${failure.message}. The merge may be incomplete. Inspect the target and both sources before retrying.`,
+              ),
+              { [interruptedMerge]: true },
+            ),
+          );
+        }
+      }
+    }
+    return err(failure);
   } finally {
     for (const relPath of held) releaseLock(lockDb, relPath, holder);
     lockDb.close();
