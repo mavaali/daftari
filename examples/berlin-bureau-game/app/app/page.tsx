@@ -29,11 +29,24 @@ export default function Page() {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
   }, [messages]);
 
+  // A refused or failed turn never happened: take the unanswered pair back out
+  // of the history, so the notice is not replayed to the game master as its own
+  // words and does not count against the turn limit, and give the player their
+  // text back to send again.
+  function retry(text: string, why: string) {
+    setMessages((m) => m.slice(0, -2));
+    setInput(text);
+    setNotice(why);
+    // Refused on the opening turn: there is no game yet, so show the front door.
+    if (messages.length === 0) setStarted(false);
+  }
+
   async function send(text: string) {
     if (!text.trim() || busy) return;
     const next: Msg[] = [...messages, { role: "user", content: text }];
     setMessages([...next, { role: "assistant", content: "" }]);
     setInput("");
+    setNotice("");
     setBusy(true);
     try {
       const res = await fetch("/api/gm", {
@@ -51,13 +64,9 @@ export default function Page() {
           setNotice(err);
           return;
         }
-        setMessages((m) => {
-          const copy = [...m];
-          // 429 and 503 carry a plain notice for the player (rate limit, closed for the day).
-          const plain = res.status === 429 || res.status === 503;
-          copy[copy.length - 1] = { role: "assistant", content: plain ? err : `[transmission error] ${err}` };
-          return copy;
-        });
+        // 429 and 503 carry a plain notice for the player (rate limit, closed for the day).
+        const plain = res.status === 429 || res.status === 503;
+        retry(text, plain ? err : `[transmission error] ${err}`);
         return;
       }
       const reader = res.body.getReader();
@@ -74,11 +83,7 @@ export default function Page() {
         });
       }
     } catch (e) {
-      setMessages((m) => {
-        const copy = [...m];
-        copy[copy.length - 1] = { role: "assistant", content: `[transmission error] ${String(e)}` };
-        return copy;
-      });
+      retry(text, `[transmission error] ${String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -86,6 +91,12 @@ export default function Page() {
 
   function begin() {
     if (!code.trim()) return;
+    // A header can only carry plain characters; a pasted smart quote or dash
+    // would make the request fail before it is sent.
+    if (!/^[\x21-\x7e]+$/.test(code.trim())) {
+      setNotice("Codes use plain letters, numbers and dashes. Check for stray characters.");
+      return;
+    }
     window.localStorage.setItem("invite-code", code.trim());
     setNotice("");
     setStarted(true);
@@ -153,6 +164,12 @@ export default function Page() {
           </div>
         ))}
       </div>
+
+      {started && notice && (
+        <p className="notice" role="alert">
+          {notice}
+        </p>
+      )}
 
       {started && (
         <div className="composer">

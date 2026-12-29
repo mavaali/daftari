@@ -13,6 +13,10 @@ export type Limits = {
   perDay: number;
   /** Requests this instance will serve per UTC day, across all players. */
   globalPerDay: number;
+  /** Wrong invitation codes one address may send per minute. */
+  guessesPerMinute: number;
+  /** Wrong invitation codes one address may send per UTC day. */
+  guessesPerDay: number;
   /** Messages allowed in one game before the player must start over. */
   maxTurns: number;
   /** Largest request body accepted, in bytes. */
@@ -30,6 +34,8 @@ const DEFAULTS: Limits = {
   perMinute: 8,
   perDay: 60,
   globalPerDay: 400,
+  guessesPerMinute: 5,
+  guessesPerDay: 30,
   maxTurns: 80,
   maxBodyBytes: 200_000,
 };
@@ -39,6 +45,7 @@ const DAY = 86_400_000;
 const MAX_TRACKED = 5000;
 
 const seen = new Map<string, Count>();
+const guesses = new Map<string, Count>();
 let total = { day: 0, count: 0 };
 
 function positiveInt(value: string | undefined, fallback: number): number {
@@ -51,12 +58,15 @@ export function readLimits(env: Env): Limits {
     perMinute: positiveInt(env.GM_RATE_PER_MINUTE, DEFAULTS.perMinute),
     perDay: positiveInt(env.GM_RATE_PER_DAY, DEFAULTS.perDay),
     globalPerDay: positiveInt(env.GM_GLOBAL_PER_DAY, DEFAULTS.globalPerDay),
+    guessesPerMinute: positiveInt(env.GM_GUESS_PER_MINUTE, DEFAULTS.guessesPerMinute),
+    guessesPerDay: positiveInt(env.GM_GUESS_PER_DAY, DEFAULTS.guessesPerDay),
     maxTurns: positiveInt(env.GM_MAX_TURNS, DEFAULTS.maxTurns),
     maxBodyBytes: positiveInt(env.GM_MAX_BODY_BYTES, DEFAULTS.maxBodyBytes),
   };
 }
 
 export const UNINVITED = "That invitation code is not recognised.";
+export const LOCKED = "Too many wrong codes from this network. Try again later.";
 
 /**
  * How the game decides who may play.
@@ -182,23 +192,54 @@ export function admit(address: string, now: number, limits: Limits): Verdict {
   total.count += 1;
   // Delete before set so the Map's order is least recently seen first.
   if (prior) seen.delete(address);
-  else if (seen.size >= MAX_TRACKED) prune(day);
+  else if (seen.size >= MAX_TRACKED) prune(seen, day);
   seen.set(address, count);
   return { ok: true };
 }
 
-// Drop addresses not seen today; if the map is still full, drop the least
+// Drop entries not seen today; if the map is still full, drop the least
 // recently seen, so a flood of new addresses cannot evict an active one first.
-function prune(day: number): void {
-  for (const [address, count] of seen) if (count.day !== day) seen.delete(address);
-  for (const address of seen.keys()) {
-    if (seen.size < MAX_TRACKED) break;
-    seen.delete(address);
+function prune(map: Map<string, Count>, day: number): void {
+  for (const [key, count] of map) if (count.day !== day) map.delete(key);
+  for (const key of map.keys()) {
+    if (map.size < MAX_TRACKED) break;
+    map.delete(key);
   }
+}
+
+/**
+ * True when `address` has sent too many wrong invitation codes. Checked before
+ * the code is looked at, so a caller over the limit learns nothing from further
+ * guesses, right or wrong. Without this, short codes could be enumerated at no
+ * cost and the first hit would spend the operator's key.
+ */
+export function guessLocked(address: string, now: number, limits: Limits): boolean {
+  const prior = guesses.get(address);
+  if (!prior) return false;
+  const inMinute = prior.minute === Math.floor(now / MINUTE) ? prior.inMinute : 0;
+  const inDay = prior.day === Math.floor(now / DAY) ? prior.inDay : 0;
+  return inMinute >= limits.guessesPerMinute || inDay >= limits.guessesPerDay;
+}
+
+/** Record one wrong invitation code from `address`. */
+export function noteWrongGuess(address: string, now: number): void {
+  const minute = Math.floor(now / MINUTE);
+  const day = Math.floor(now / DAY);
+  const prior = guesses.get(address);
+  const count: Count = {
+    minute,
+    inMinute: (prior?.minute === minute ? prior.inMinute : 0) + 1,
+    day,
+    inDay: (prior?.day === day ? prior.inDay : 0) + 1,
+  };
+  if (prior) guesses.delete(address);
+  else if (guesses.size >= MAX_TRACKED) prune(guesses, day);
+  guesses.set(address, count);
 }
 
 /** Forget every counter. For tests. */
 export function resetCounters(): void {
   seen.clear();
+  guesses.clear();
   total = { day: 0, count: 0 };
 }

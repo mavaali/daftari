@@ -3,7 +3,9 @@ import {
   admit,
   CLOSED,
   clientAddress,
+  guessLocked,
   isDisabled,
+  noteWrongGuess,
   playerKey,
   readAccess,
   readHistory,
@@ -24,6 +26,8 @@ describe("berlin game guard", () => {
       perMinute: 8,
       perDay: 60,
       globalPerDay: 400,
+      guessesPerMinute: 5,
+      guessesPerDay: 30,
       maxTurns: 80,
       maxBodyBytes: 200_000,
     });
@@ -82,6 +86,20 @@ describe("berlin game guard", () => {
     expect(playerKey(headers({ "x-invite-code": " sparrow " }), access)).toBe("invite:sparrow");
     expect(playerKey(headers({ "x-invite-code": "magpie" }), access)).toBeNull();
     expect(playerKey(headers({}), access)).toBeNull();
+  });
+
+  it("locks an address out after too many wrong codes, then lets it back", () => {
+    expect(guessLocked("a", now, limits)).toBe(false);
+    for (let i = 0; i < limits.guessesPerMinute; i++) noteWrongGuess("a", now);
+    expect(guessLocked("a", now, limits)).toBe(true);
+    expect(guessLocked("b", now, limits)).toBe(false);
+    expect(guessLocked("a", now + 60_000, limits)).toBe(false);
+
+    // Slow guessing still runs into the daily limit.
+    resetCounters();
+    for (let i = 0; i < limits.guessesPerDay; i++) noteWrongGuess("a", now + i * 60_000);
+    expect(guessLocked("a", now + limits.guessesPerDay * 60_000, limits)).toBe(true);
+    expect(guessLocked("a", now + 86_400_000, limits)).toBe(false);
   });
 
   it("counts an invited player by code, whatever address they come from", () => {

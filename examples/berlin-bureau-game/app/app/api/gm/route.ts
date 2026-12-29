@@ -1,7 +1,11 @@
 import {
   admit,
   CLOSED,
+  clientAddress,
+  guessLocked,
   isDisabled,
+  LOCKED,
+  noteWrongGuess,
   playerKey,
   readAccess,
   readHistory,
@@ -31,9 +35,18 @@ export async function POST(req: Request) {
   // Every check below runs before any money is spent upstream.
   if (isDisabled(process.env)) return refuse(503, CLOSED);
   if (!sameOrigin(req.headers)) return refuse(403, "Open the game in a browser to play.");
-  const player = playerKey(req.headers, readAccess(process.env));
-  if (!player) return refuse(401, UNINVITED);
   const limits = readLimits(process.env);
+  const access = readAccess(process.env);
+  const address = clientAddress(req.headers);
+  // Refuse before looking at the code, so guesses past the limit reveal nothing.
+  if (access.mode === "invite" && guessLocked(address, Date.now(), limits)) {
+    return refuse(429, LOCKED);
+  }
+  const player = playerKey(req.headers, access);
+  if (!player) {
+    noteWrongGuess(address, Date.now());
+    return refuse(401, UNINVITED);
+  }
   if (Number(req.headers.get("content-length") ?? 0) > limits.maxBodyBytes) {
     return refuse(413, "That message is too long.");
   }

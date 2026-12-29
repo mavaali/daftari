@@ -64,7 +64,12 @@ models have not been tested as game masters for this case.
    is the only hard cap on spend. When it is reached, players see "The Bureau
    is closed for the day" and nothing more is charged.
 2. **Hand out invitation codes.** Set `GM_INVITE_CODES` to a comma-separated
-   list, one code per person. A request without a listed code is refused
+   list, one code per person. Make each one long and random (for example
+   `openssl rand -hex 8`), in plain letters, digits and dashes: a short word
+   can be guessed. An address that sends five wrong codes in a minute, or
+   thirty in a day, is refused for the rest of that window whatever it sends.
+   That lockout is per address, so it needs a host whose proxy reports the
+   caller's address; without one, a single guesser locks out everybody. A request without a listed code is refused
    before anything is spent. Delete a code to withdraw it. With no codes set,
    nobody can play. `NEXT_PUBLIC_INVITE_URL` sets where the start screen's
    "Ask for a code" link goes; it defaults to a private request form.
@@ -88,7 +93,10 @@ An invitation code is a shared secret sent by the browser. Anyone a player
 gives it to can play on it, and it draws on that code's daily limit.
 
 `GM_OPEN=1` drops the invitation and lets anyone play, limited per address
-instead of per code. The start screen still asks for a code; any text works.
+instead of per code. Use it only behind a single proxy that reports the
+caller's address. Behind a chain of proxies (a CDN in front of a load
+balancer) the address seen is the nearest proxy's, so every player shares one
+counter and a few of them can lock everyone out. The start screen still asks for a code; any text works.
 In that mode the route also turns away browsers on other sites by checking the
 Origin header, which does nothing against a script.
 
