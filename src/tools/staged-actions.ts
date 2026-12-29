@@ -11,10 +11,10 @@
 // ratify: promote → vault_promote, deprecate → vault_deprecate, supersede →
 // vault_supersede, unsupersede → vault_unsupersede, confidence-up →
 // vault_set_confidence, merge → vault_merge. A refusal before writing leaves
-// the action pending. A Git failure after the write leaves it applying.
+// the action pending. Partial merges and post-write Git failures stay applying.
 //
 // Decisions are exclusive (8i1l): each runs under withStagedActionDecision, an
-// approve records `applying` before it dispatches, and an approve interrupted
+// approve records `applying` before the first file write. An approve interrupted
 // between its write and its decision is refused — never re-applied — until a
 // human resolves it with resolve_interrupted.
 
@@ -23,7 +23,9 @@ import { acquireLock, mintLeaseHolder, openLockDb, releaseLock } from "../access
 import { type AccessContext, canRatify, canRead, canWrite, isProposeOnly } from "../access/rbac.js";
 import { type LandedAssertion, recordPositionTensions } from "../curation/position-tensions.js";
 import {
+  applyingMergeVersions,
   getStagedActionById,
+  type MergeVersion,
   nowISO,
   recordDecision,
   STAGED_ACTION_TYPES,
@@ -38,14 +40,19 @@ import { type LoadedDoc, loadDocuments } from "../curation/vault-docs.js";
 import { parseDocument } from "../frontmatter/parser.js";
 import { validateFrontmatter } from "../frontmatter/schema.js";
 import { err, ok, type Result } from "../frontmatter/types.js";
-import { readFile, resolveVaultPath } from "../storage/local.js";
+import { evictDocument, indexDocument } from "../search/reindex.js";
+import { getProvider } from "../search/vector.js";
+import { openIndexDb } from "../storage/index-db.js";
+import { readFile, readFileIfPresent, resolveVaultPath } from "../storage/local.js";
 import { loadConfig } from "../utils/config.js";
 import { commit, log as gitLog, isGitRepo, statusPorcelain } from "../utils/git.js";
+import { sha256Hex } from "../utils/hash.js";
 import { readRunId } from "../utils/run-id.js";
 import type { ToolDefinition } from "./read.js";
 import { computeRepin } from "./repin.js";
 import {
   commitIdentity,
+  isInterruptedMerge,
   isLandedCommitFailure,
   isStaleWriteError,
   targetCollection,
@@ -288,13 +295,17 @@ export interface RatifyResult {
 // have landed, so neither approve (could apply twice) nor reject (could stand
 // over a landed write) nor the expiry sweep may touch it.
 function interruptedError(action: StagedAction): Error {
+  if (action.actionType === "merge") {
+    return new Error(
+      `vault_ratify: ${action.id} was interrupted mid-approval and stays 'applying'. ${mergeRecoveryHelp}`,
+    );
+  }
   const since = action.ratifiedAt ? ` since ${action.ratifiedAt}` : "";
   const by = action.ratifiedBy ? ` by ${action.ratifiedBy}` : "";
   return new Error(
     `vault_ratify: staged action ${action.id} was interrupted mid-approval ` +
       `(applying${since}${by}) — its ${action.actionType} of ${action.targetPath} may or ` +
       `may not have landed, so it is not applied again. Inspect ${action.targetPath} ` +
-      (action.actionType === "merge" ? "and both merge sources " : "") +
       `(vault_read, vault_provenance, git log), then call vault_ratify with ` +
       `resolve_interrupted: "landed" (records it ratified and commits the write if it ` +
       `never reached git; applies nothing again) or ` +
@@ -316,6 +327,33 @@ function actionWritePaths(action: StagedAction): string[] {
   return paths;
 }
 
+const mergeRecoveryHelp =
+  'Verify the target and both sources. Restore all original bytes (including an absent target) before resolve_interrupted: "not-landed", or finish the exact merge before resolve_interrupted: "landed".';
+
+// A restart or an operator's repair may have left the derived index at
+// any intermediate version. Refresh only the verified paths. Run this
+// after disposition so a slow provider cannot extend the file leases.
+async function refreshResolvedMerge(vaultRoot: string, paths: string[]): Promise<boolean> {
+  for (const path of paths) {
+    const resolved = resolveVaultPath(vaultRoot, path);
+    if (!resolved.ok || resolved.value.relPath !== path) return false;
+    const file = await readFileIfPresent(resolved.value.absPath);
+    if (!file.ok) return false;
+    if (file.value !== null) {
+      if (!(await indexDocument(vaultRoot, path)).ok) return false;
+    } else {
+      const opened = openIndexDb(vaultRoot, getProvider().dim);
+      if (!opened.ok) return false;
+      try {
+        evictDocument(opened.value, path);
+      } finally {
+        opened.value.close();
+      }
+    }
+  }
+  return true;
+}
+
 // resolve_interrupted: "landed" (54pq). A crash can fall after the dispatched
 // write but before its git commit, leaving the file on disk and uncommitted;
 // recording that action ratified without committing would leave the landed
@@ -327,20 +365,29 @@ function actionWritePaths(action: StagedAction): string[] {
 //   - every written path that differs from HEAD (or is untracked) is
 //     committed through the normal commit path, authored as the approver
 //     whose interrupted write it was.
-// Returns the commit's short hash, or null when there was nothing to commit
-// (already in HEAD, or the vault sets auto_commit: false).
-async function settleLandedWrite(
+// Record the disposition under the same leases that verified the files.
+// For a merge, "not-landed" requires every original (including absence).
+async function settleInterruptedWrite(
   vaultRoot: string,
   action: StagedAction,
   resolver: string,
+  resolution: "landed" | "not-landed",
+  finish: (
+    commit: string | null,
+    assertion?: LandedAssertion,
+    paths?: string[],
+  ) => Promise<Result<RatifyResult>>,
   access?: AccessContext,
-): Promise<Result<{ commit: string | null; assertion?: LandedAssertion }, Error>> {
-  const refuse = (why: string): Error =>
-    new Error(
-      `vault_ratify: cannot resolve ${action.id} as "landed" — ${why}. If its ` +
-        `${action.actionType} did not land, resolve it with resolve_interrupted: "not-landed".`,
-    );
+): Promise<Result<RatifyResult>> {
   const merge = action.actionType === "merge";
+  const refuse = (why: string): Error => {
+    const advice = merge
+      ? mergeRecoveryHelp
+      : 'If the write did not land, resolve it with resolve_interrupted: "not-landed".';
+    return new Error(
+      `vault_ratify: cannot resolve ${action.id} as "${resolution}" — ${why}. ${advice}`,
+    );
+  };
   const requested = actionWritePaths(action);
   // A different principal may settle an interrupted approval. As at dispatch,
   // check physical collections before reads and declared ones under lease.
@@ -351,10 +398,12 @@ async function settleLandedWrite(
   if (requested.some((p) => !canRecover(p))) return denied();
   const absPaths = new Map<string, string>(); // relPath → absPath, target first
   const sources = new Set<string>();
+  const canonical: string[] = [];
   for (const [i, p] of requested.entries()) {
     const resolved = resolveVaultPath(vaultRoot, p);
     if (!resolved.ok) return err(refuse(`cannot resolve ${p}: ${resolved.error.message}`));
     if (!canRecover(resolved.value.relPath)) return denied();
+    canonical.push(resolved.value.relPath);
     if (i > 0) sources.add(resolved.value.relPath);
     absPaths.set(resolved.value.relPath, resolved.value.absPath);
   }
@@ -374,64 +423,111 @@ async function settleLandedWrite(
       held.push(p);
     }
 
-    let assertion: LandedAssertion | undefined;
-    const onDisk = await readFile(absPaths.get(target) as string);
-    if (!onDisk.ok) return err(refuse(`${target} is not on disk`));
     const diff =
       action.proposedDiff && typeof action.proposedDiff === "object"
         ? (action.proposedDiff as Record<string, unknown>)
         : {};
-    if (
-      action.assertedPositionId ||
-      merge ||
-      (action.actionType === "write" && typeof diff.body === "string")
-    ) {
-      const parsed = parseDocument(onDisk.value);
-      if (parsed.ok && !canRecover(target, parsed.value.frontmatter.collection)) return denied();
-      if (
-        !parsed.ok ||
-        typeof diff.body !== "string" ||
-        parsed.value.content.trim() !== diff.body.trim()
-      ) {
-        return err(refuse(`${target} on disk differs from the action's proposed body`));
+
+    async function verifyMerge(): Promise<Result<void>> {
+      // A source can also be the target. Only a separate target can have
+      // been absent. Re-resolve aliases before using the locked path set.
+      for (const [i, p] of requested.entries()) {
+        const resolved = resolveVaultPath(vaultRoot, p);
+        if (!resolved.ok || resolved.value.relPath !== canonical[i])
+          return err(refuse("merge paths changed during recovery"));
       }
-      // The target is written first. Its body alone cannot prove a merge
-      // finished, or that a source was not subsequently restored or deleted.
-      // When folding into a source, that path is the target, never retired.
-      if (merge) {
-        for (const source of paths.slice(1)) {
-          const file = await readFile(absPaths.get(source) as string);
-          const doc = file.ok ? parseDocument(file.value) : null;
-          if (!doc?.ok) return err(refuse("a merge source is missing or unreadable"));
-          const fm = doc.value.frontmatter;
-          if (!canRecover(source, fm.collection)) return denied();
-          if (fm.status !== "superseded" || fm.superseded_by !== action.targetPath) {
-            return err(refuse("a merge source no longer forwards to the target"));
+      const recorded = applyingMergeVersions(vaultRoot, action.id);
+      if (!recorded.ok) return recorded;
+      const versions = recorded.value;
+      if (!versions && resolution === "not-landed") {
+        return err(
+          new Error(
+            "Cannot verify restoration of a legacy merge without recorded original versions. Leave it applying and inspect the files and Git history.",
+          ),
+        );
+      }
+      if (
+        versions &&
+        (versions.length !== paths.length ||
+          versions.some(
+            (v, i) => v.path !== paths[i] || (v.before === null && (i !== 0 || paths.length !== 3)),
+          ))
+      ) {
+        return err(refuse("merge paths differ from the approved write set"));
+      }
+      for (const [i, path] of paths.entries()) {
+        const abs = absPaths.get(path) as string;
+        const file = await readFileIfPresent(abs);
+        if (!file.ok) return err(refuse("cannot verify all merge files"));
+        const parsed = file.value === null ? null : parseDocument(file.value);
+        if (parsed?.ok && !canRecover(path, parsed.value.frontmatter.collection)) return denied();
+        if (access && parsed && !parsed.ok) return err(refuse("cannot verify a merge collection"));
+        // Legacy approvals retain the body and forwarding checks. For new
+        // attempts the hashes also cover metadata and unrelated body edits.
+        if (resolution === "landed") {
+          if (!parsed?.ok) return err(refuse("a merge file is missing or unreadable"));
+          if (i === 0) {
+            if (typeof diff.body !== "string" || parsed.value.content.trim() !== diff.body.trim())
+              return err(refuse("the target differs from the proposed body"));
+          } else {
+            const fm = parsed.value.frontmatter;
+            if (fm.status !== "superseded" || fm.superseded_by !== action.targetPath)
+              return err(refuse("a merge source no longer forwards to the target"));
           }
         }
+        if (versions) {
+          const expected = resolution === "landed" ? versions[i].after : versions[i].before;
+          const actual = file.value === null ? null : sha256Hex(file.value);
+          if (expected !== actual)
+            return err(refuse("the files do not match the recorded versions"));
+        }
       }
-      // Assertions leave the body untouched. A body match cannot prove
-      // that the position landed. Compare the typed snapshots under lease.
-      if (action.assertedPositionId) {
-        const { positions, title, collection } = parsed.value.frontmatter;
-        if (access && !canWrite(access.role, collection))
-          return err(new Error("access denied: cannot recover this assertion"));
-        if (!diff.frontmatter || typeof diff.frontmatter !== "object" || !action.baseVersion) {
-          return err(refuse("the staged assertion has no verifiable proposal"));
+      return ok(undefined);
+    }
+
+    let assertion: LandedAssertion | undefined;
+    if (merge) {
+      const checked = await verifyMerge();
+      if (!checked.ok) return checked;
+      if (resolution === "not-landed") return await finish(null, undefined, paths);
+    } else {
+      const onDisk = await readFile(absPaths.get(target) as string);
+      if (!onDisk.ok) return err(refuse(`${target} is not on disk`));
+      if (
+        action.assertedPositionId ||
+        (action.actionType === "write" && typeof diff.body === "string")
+      ) {
+        const parsed = parseDocument(onDisk.value);
+        if (
+          !parsed.ok ||
+          typeof diff.body !== "string" ||
+          parsed.value.content.trim() !== diff.body.trim()
+        ) {
+          return err(refuse(`${target} on disk differs from the action's proposed body`));
         }
-        const expected = validateFrontmatter(diff.frontmatter as Record<string, unknown>)
-          .frontmatter.positions;
-        const newPosition = positions?.find((p) => p.id === action.assertedPositionId);
-        if (!positions || !newPosition || !isDeepStrictEqual(expected, positions)) {
-          return err(refuse(`${target} differs from the proposed positions`));
+        // Assertions leave the body untouched. A body match cannot prove
+        // that the position landed. Compare the typed snapshots under lease.
+        if (action.assertedPositionId) {
+          const { positions, title, collection } = parsed.value.frontmatter;
+          if (access && !canWrite(access.role, collection))
+            return err(new Error("access denied: cannot recover this assertion"));
+          if (!diff.frontmatter || typeof diff.frontmatter !== "object" || !action.baseVersion) {
+            return err(refuse("the staged assertion has no verifiable proposal"));
+          }
+          const expected = validateFrontmatter(diff.frontmatter as Record<string, unknown>)
+            .frontmatter.positions;
+          const newPosition = positions?.find((p) => p.id === action.assertedPositionId);
+          if (!positions || !newPosition || !isDeepStrictEqual(expected, positions)) {
+            return err(refuse(`${target} differs from the proposed positions`));
+          }
+          assertion = { title, positions, newPosition, recovery: true };
         }
-        assertion = { title, positions, newPosition, recovery: true };
       }
     }
 
     const config = loadConfig(vaultRoot);
     if (!config.ok) return config;
-    if (!config.value.autoCommit) return ok({ commit: null, assertion });
+    if (!config.value.autoCommit) return await finish(null, assertion, paths);
 
     let uncommitted = paths;
     if (await isGitRepo(vaultRoot)) {
@@ -442,7 +538,12 @@ async function settleLandedWrite(
         if (st.value.length > 0) uncommitted.push(p);
       }
     }
-    if (uncommitted.length === 0) return ok({ commit: null, assertion });
+    // Git status spawns subprocesses. Check for an intervening external edit.
+    if (merge) {
+      const checked = await verifyMerge();
+      if (!checked.ok) return checked;
+    }
+    if (uncommitted.length === 0) return await finish(null, assertion, paths);
 
     const agent = action.ratifiedBy ?? resolver;
     const identity = commitIdentity(agent, action.decidedByPrincipal ?? undefined);
@@ -463,7 +564,7 @@ async function settleLandedWrite(
         ),
       );
     }
-    return ok({ commit: committed.value.hash, assertion });
+    return await finish(committed.value.hash, assertion, paths);
   } finally {
     for (const p of held) releaseLock(db, p, holder);
     db.close();
@@ -684,35 +785,47 @@ async function decideLocked(
         ),
       );
     }
-    // 54pq: "landed" is a claim about the working tree, so check it. The
-    // target must be on disk (and match the payload, for actions that carry
-    // one); a write that landed but never reached git is committed now.
-    let landedCommit: string | null = null;
-    let recovered: LandedAssertion | undefined;
-    if (resolution === "landed") {
-      const settledWrite = await settleLandedWrite(vaultRoot, action, principal.value, access);
-      if (!settledWrite.ok) return settledWrite;
-      landedCommit = settledWrite.value.commit;
-      recovered = settledWrite.value.assertion;
-    }
-    const tensions = recovered
-      ? await recordPositionTensions(vaultRoot, action.targetPath, recovered)
-      : {};
-    const settled = await recordDecision(
+    let verifiedPaths: string[] = [];
+    const finish = async (
+      landedCommit: string | null,
+      recovered?: LandedAssertion,
+      paths: string[] = [],
+    ): Promise<Result<RatifyResult>> => {
+      verifiedPaths = paths;
+      const tensions = recovered
+        ? await recordPositionTensions(vaultRoot, action.targetPath, recovered)
+        : {};
+      const settled = await recordDecision(
+        vaultRoot,
+        id.value,
+        { status: resolution === "landed" ? "ratified" : "pending", ...attribution },
+        { expect: "applying" },
+      );
+      if (!settled.ok) return settled;
+      return ok({
+        action_id: id.value,
+        decision: "resolve",
+        applied: false,
+        resolved_interrupted: resolution,
+        ...tensions,
+        ...(landedCommit ? { commit: landedCommit } : {}),
+      });
+    };
+    if (resolution === "not-landed" && action.actionType !== "merge") return finish(null);
+    const settled = await settleInterruptedWrite(
       vaultRoot,
-      id.value,
-      { status: resolution === "landed" ? "ratified" : "pending", ...attribution },
-      { expect: "applying" },
+      action,
+      principal.value,
+      resolution,
+      finish,
+      access,
     );
-    if (!settled.ok) return settled;
-    return ok({
-      action_id: id.value,
-      decision: "resolve",
-      applied: false,
-      resolved_interrupted: resolution,
-      ...tensions,
-      ...(landedCommit ? { commit: landedCommit } : {}),
-    });
+    if (settled.ok && action.actionType === "merge") {
+      const refreshed = await refreshResolvedMerge(vaultRoot, verifiedPaths).catch(() => false);
+      if (!refreshed)
+        process.stderr.write("daftari: could not refresh resolved merge, run vault_reindex\n");
+    }
+    return settled;
   }
 
   if (action.status !== "pending") return err(notPendingError(action));
@@ -885,6 +998,17 @@ async function decideLocked(
   // Plan the dispatch first: every payload check that can fail without
   // touching the vault runs before the applying marker, so a malformed
   // proposal leaves no trace in the log.
+  let marked = false;
+  const mark = async (mergeVersions?: MergeVersion[]): Promise<Result<void>> => {
+    const result = await recordDecision(vaultRoot, id.value, {
+      status: "applying",
+      ...attribution,
+      mergeVersions,
+    });
+    if (!result.ok) return result;
+    marked = true;
+    return ok(undefined);
+  };
   let run: () => Promise<Result<WriteResult, Error>>;
   switch (action.actionType as StagedActionType) {
     case "write": {
@@ -1014,7 +1138,7 @@ async function decideLocked(
       if (diff.frontmatter && typeof diff.frontmatter === "object") {
         mergeArgs.frontmatter = diff.frontmatter;
       }
-      run = () => vaultMerge(vaultRoot, mergeArgs, access);
+      run = () => vaultMerge(vaultRoot, mergeArgs, access, mark);
       break;
     }
     case "repin": {
@@ -1103,14 +1227,23 @@ async function decideLocked(
   // Mark the approval in flight, then apply. If the process dies after the
   // write and before the terminal record, the action stays `applying` and is
   // never re-applied blindly (interruptedError).
-  const marked = await recordDecision(vaultRoot, id.value, { status: "applying", ...attribution });
-  if (!marked.ok) return marked;
+  // Merges mark under the complete file lease set, after preflight.
+  if (action.actionType !== "merge") {
+    const result = await mark();
+    if (!result.ok) return result;
+  }
   const dispatched = await run();
+  if (!dispatched.ok && isInterruptedMerge(dispatched.error)) {
+    return err(
+      new Error(`${dispatched.error.message} ${id.value} stays 'applying'. ${mergeRecoveryHelp}`),
+    );
+  }
 
   // A dispatch that did not apply returns the action to pending. If even that
   // record fails, the action stays `applying` — the safe side: it is surfaced
   // for a human instead of being re-applied.
   const release = async (why: string): Promise<Error | null> => {
+    if (!marked) return null;
     const reopened = await recordDecision(
       vaultRoot,
       id.value,
@@ -1345,7 +1478,7 @@ export const stagedActionTools: ToolDefinition[] = [
       "repin → recomputes pins fresh and lands via vault_write) and " +
       "auto-commits. On reject, " +
       "records the rejection and applies nothing. A refusal before writing leaves the " +
-      "action pending. A Git failure after writing leaves it 'applying' for recovery. " +
+      "action pending. A partial merge or Git failure after writing leaves it 'applying' for recovery. " +
       "Approving a promote, an unforwarded deprecate, or a " +
       "write that declares status canonical runs the " +
       "tier-0 gate first (#232): if applying would create a certain structural " +
@@ -1392,7 +1525,8 @@ export const stagedActionTools: ToolDefinition[] = [
             "decision (status 'applying'), instead of passing a decision. Inspect " +
             "the target and any merge sources first. 'landed' checks the target, " +
             "proposed body and merge links, commits outstanding changes when auto_commit " +
-            "is on and records ratification. 'not-landed' returns it to pending. " +
+            "is on and records ratification. For merges, 'landed' verifies the completed " +
+            "files and 'not-landed' requires restoration of all originals before reopening. " +
             "Neither re-applies the action.",
         },
       },
