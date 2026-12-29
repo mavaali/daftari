@@ -121,6 +121,7 @@ jobs:
   mcp-registry:
     runs-on: ubuntu-latest
     needs: publish
+    timeout-minutes: 15
     permissions:
       id-token: write # OIDC login for the io.github.mavaali namespace
       contents: read
@@ -143,5 +144,5 @@ jobs:
             "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
           echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
           tar xzf mcp-publisher.tar.gz mcp-publisher
-      - run: ./mcp-publisher login github-oidc
-      - run: ./mcp-publisher publish
+      - name: Wait for the public npm version and register with MCP
+        run: node scripts/publish-mcp.mjs
