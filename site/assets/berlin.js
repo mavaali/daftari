@@ -30,9 +30,10 @@
     }
   }
 
-  // Red-pen a line of the draft once the player has moved on from the file
-  // that tests it. The first file is shown on load, so being shown is not
-  // enough: the note would appear before anyone had read anything.
+  // Red-pen a line of the draft once the reader has opened the file that tests
+  // it. The first file is shown on load without being opened, so its note waits
+  // until the reader opens it on purpose or goes on to another file. Leaving
+  // for a link that is not a file reads nothing and marks nothing.
   function mark() {
     for (const claim of claims) {
       const checked = done.has(Number(claim.dataset.file));
@@ -44,11 +45,13 @@
 
   function navigate(initial) {
     const index = files.findIndex(link => link.hash === location.hash);
-    const current = files.findIndex(link => link.hasAttribute("aria-current"));
-    if (!initial && current >= 0 && current !== index) done.add(current);
-    if (index >= 0) show(index, !initial);
-    else if (initial || !location.hash) show(0, false);
-    if (index < 0) mark();
+    if (index >= 0) {
+      // Going on to another file means the one on screen has been read too.
+      const current = files.findIndex(link => link.hasAttribute("aria-current"));
+      if (!initial && current >= 0) done.add(current);
+      done.add(index);
+      show(index, !initial);
+    } else if (initial || !location.hash) show(0, false);
     if (location.hash === "#decision" && !initial) call.focus({ preventScroll: true });
   }
 
@@ -77,6 +80,13 @@
     history.replaceState(null, "", "#fr-014");
     show(0, true);
   });
+  // Clicking the file already on screen changes no hash, but it is still the
+  // reader opening it on purpose.
+  files.forEach((link, i) => link.addEventListener("click", () => {
+    if (location.hash !== link.hash) return;
+    done.add(i);
+    mark();
+  }));
   window.addEventListener("hashchange", () => navigate(false));
   navigate(true);
 })();
