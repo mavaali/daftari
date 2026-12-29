@@ -20,7 +20,11 @@ import {
   resetIndexState,
 } from "../../src/search/index-state.js";
 import { indexDocument, isIndexFresh, reindexVault } from "../../src/search/reindex.js";
-import { noteSelfWrite, resetSelfWriteState } from "../../src/search/self-write.js";
+import {
+  consumeSelfWrite,
+  noteSelfWrite,
+  resetSelfWriteState,
+} from "../../src/search/self-write.js";
 import { embedQuery, resetProviderForTests, setProviderForTests } from "../../src/search/vector.js";
 import { startWatcher, type VaultWatcher } from "../../src/search/watcher.js";
 import {
@@ -136,6 +140,51 @@ describe("index publication (#535)", () => {
     }
     expect(body()).toBe("newest");
     expect(await isIndexFresh(root)).toBe(true);
+  });
+  it("reports a successful tool write when its slow index pass overlaps the watcher", async () => {
+    const { vaultWrite } = await import("../../src/tools/write.js");
+    writeFileSync(join(root, ".daftari/config.yaml"), "version: 1\nauto_commit: false\n");
+    const events = Object.assign(new EventEmitter(), { close: async () => {} });
+    const started = latch();
+    watcher = startWatcher(root, {
+      watcherFactory: () => events as never,
+      debounceMs: 1,
+      indexFn: (vault, path) => {
+        const indexing = indexDocument(vault, path);
+        started.signal();
+        return indexing;
+      },
+    });
+    pause = block();
+    const write = vaultWrite(root, {
+      path: "a.md",
+      body: "slow save\n",
+      frontmatter: {},
+      agent: "human:test",
+    });
+    await Promise.race([pause.started.wait, write.then(unwrap)]);
+    events.emit("change", join(root, "a.md"));
+    await started.wait;
+    pause.release.signal();
+    expect(unwrap(await write).indexUpdated).toBe(true);
+    await until(() => getInflightPaths().length === 0);
+    expect(body()).toBe("slow save");
+    expect(await consumeSelfWrite(join(root, "a.md"))).toBe(true);
+  });
+  it("propagates the newest failure even if it finished before the first pass", async () => {
+    pause = block();
+    put("a.md", "slow");
+    const first = indexDocument(root, "a.md");
+    await pause.started.wait;
+    const middle = indexDocument(root, "a.md");
+    writeFileSync(join(root, "a.md"), "---\ntitle: [\n---\n\ntext\n");
+    const last = await indexDocument(root, "a.md");
+    pause.release.signal();
+    expect(last.ok).toBe(false);
+    if (!last.ok) expect(last.error.message).toContain("cannot index document");
+    expect(await middle).toEqual(last);
+    expect(await first).toEqual(last);
+    expect(await isIndexFresh(root)).toBe(false);
   });
   it("reconciles edit, creation and deletion during a cold rebuild before returning", async () => {
     pause = block();

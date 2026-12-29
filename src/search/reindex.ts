@@ -748,8 +748,11 @@ export interface IndexDocumentResult {
   invalidFrontmatter: string | null;
 }
 
-// An older caller loses ownership even if it completes after its successor.
-const generations = new Map<string, symbol>();
+// A watcher can overtake a slow tool write before its self-write marker is
+// set. Only the latest pass may publish. Each earlier caller keeps a link to
+// its successor's outcome, even if that pass has already left the map.
+type Generation = { successor?: Promise<Result<IndexDocumentResult>> };
+const generations = new Map<string, Generation>();
 
 // Incrementally updates the index for a single document after a write.
 //
@@ -758,24 +761,31 @@ const generations = new Map<string, symbol>();
 // one-document one. Otherwise it re-stages just `relPath`, hashes its chunks,
 // embeds only those whose (hash, model) pair is not already in the embeddings
 // cache, evicts the document's stale chunk rows, and re-inserts.
-export async function indexDocument(
+export function indexDocument(
   vaultRoot: string,
   relPath: string,
 ): Promise<Result<IndexDocumentResult, Error>> {
   const key = resolve(vaultRoot, relPath);
-  const ticket = Symbol();
+  const previous = generations.get(key);
+  const ticket: Generation = {};
   generations.set(key, ticket);
   const current = () => generations.get(key) === ticket;
-  try {
-    for (let attempt = 0; attempt < MAX_ATTEMPTS && current(); attempt++) {
-      const result = await indexPass(vaultRoot, relPath, current);
-      if (result) return result;
+
+  const completion = publish();
+  if (previous) previous.successor = completion;
+  return completion;
+
+  async function publish(): Promise<Result<IndexDocumentResult>> {
+    try {
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const result = await indexPass(vaultRoot, relPath, current);
+        if (ticket.successor) return ticket.successor;
+        if (result) return result;
+      }
+      return err(new Error("file kept changing during indexing"));
+    } finally {
+      if (current()) generations.delete(key);
     }
-    return err(
-      new Error(current() ? "file kept changing during indexing" : "index update superseded"),
-    );
-  } finally {
-    if (current()) generations.delete(key);
   }
 }
 
