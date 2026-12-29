@@ -864,32 +864,59 @@ the servers; each stages or ratifies only while holding the vault process lock
 (mode <code>cli</code>), refuses with exit 6 when a live serve or stdio session holds the
 vault, and is never SIGTERMed by a stdio start. <code>--propose</code> takes the lock
 before extraction, so a busy vault costs no LLM calls.</p>
-<p><strong>Interrupted approvals.</strong> An approve appends an <code>applying</code> record before it
-dispatches and its terminal <code>ratified</code> record after. A refusal before writing,
-including a stale write, or a shadow-mode dispatch returns the action to
-<code>pending</code>. If Git fails after the files are written or the process dies before
-the terminal record, the action stays <code>applying</code>. That status
-means "the write may or may not have landed": approve refuses it (it could
-apply twice), reject refuses it (it could stand over a landed write), the
-expiry sweep leaves it alone, and <code>vault_lint</code> lists it first with
-<code>interrupted: true</code>. A human inspects the target and any merge sources
-with <code>vault_read</code>, <code>vault_provenance</code>, <code>git diff HEAD</code> and <code>git log</code>, then calls
-<code>vault_ratify</code> with
-<code>resolve_interrupted: "landed"</code> — recorded as ratified, nothing re-applied — or
-<code>"not-landed"</code>, which returns it to <code>pending</code> to approve or reject again.
-For <code>"landed"</code>, the target must exist and its body must match the proposal
-for <code>write</code> and <code>merge</code>. For a merge, the resolver needs write access to
-all involved files. Each source other than the target must still be
-<code>superseded</code> and point to the target. Check for unrelated edits within those
-files before resolving because the checks cover only the links and proposed
-body. If Git failed, fix the Git problem first. Recovery commits every path the
-action writes that differs from <code>HEAD</code> (pathspec-scoped, so nothing else is
-swept in), authored as the approver whose write it was, under a <code>vault_ratify:</code>
-subject naming the action, before recording the decision. Vaults with
-<code>auto_commit: false</code> skip that commit. Logs written before this change have no
-<code>applying</code> records and collapse as before; a daftari that predates it reads
-<code>applying</code> as a non-pending status, so it neither re-applies nor expires the
-action. A crash during a decision leaves its lease behind, but a retry on the
+<p><strong>Interrupted approvals.</strong> Before the first file write, an approval appends
+an <code>applying</code> record. Success appends <code>ratified</code>. Pre-write refusals and
+shadow mode leave the action <code>pending</code>. An interrupted approval stays
+<code>applying</code>. Approve, reject and expiry leave it alone. <code>vault_lint</code> lists it
+first with <code>interrupted: true</code>.</p>
+<p>A staged merge holds the file leases and records each distinct canonical
+path with its original and intended SHA-256 hashes in the applying entry of
+<code>.daftari/staged-actions.jsonl</code>. A null original means the target was
+absent. A target that is also a source appears once. A failed write can
+truncate a file even if the first write fails. Daftari reopens automatically
+only if every original still matches. The verifier refuses invalid UTF-8
+because text decoding could hide damaged bytes. The journal stores hashes,
+so keep backups of uncommitted edits.</p>
+<p><strong>Recovering an interrupted merge.</strong> Pause other editors. Preserve copies
+of the target and both sources outside the vault before changing anything.
+Inspect <code>git diff HEAD</code>, <code>git diff --cached</code>, <code>git status</code>, <code>git log</code>,
+<code>vault_read</code> and <code>vault_provenance</code>. A new target may be untracked. Compare
+each file with the latest applying entry for that action. The resolver
+needs ratification and write access to every involved collection.</p>
+<ul>
+<li><strong>Restore and retry.</strong> Restore each original from a verified copy.
+Use Git only when the saved original matches that revision. Move a new
+target aside only if its original was absent. Resolve with
+<code>vault_ratify({ id, principal, resolve_interrupted: "not-landed" })</code>.
+It verifies the entire original set under lease before returning the
+action to <code>pending</code>. Review it again before approving or rejecting.</li>
+<li><strong>Finish a repair.</strong> If the intended files are already present or can
+be reconstructed exactly, check every intended hash. Each retired source
+must point to the target and the target must contain the proposed body.
+Fix any Git failure and call
+<code>vault_ratify({ id, principal, resolve_interrupted: "landed" })</code>. Recovery
+commits only the involved paths that differ from <code>HEAD</code>, as the original
+approver, unless <code>auto_commit: false</code>. It records ratification without
+replaying the merge.</li>
+<li><strong>Mixed or uncertain state.</strong> Leave the action <code>applying</code>. Neither
+resolution overwrites files. Preserve unrelated edits separately and
+reconcile them after verifying one complete set. Successful resolution
+refreshes the affected index entries. Run <code>vault_reindex</code> if that fails.</li>
+</ul>
+<p>Older applying records without hashes still support <code>landed</code> after the
+body and forwarding checks. Review all other edits manually. Daftari
+cannot verify restoration from those records and refuses <code>not-landed</code>.
+If an older client already chose <code>not-landed</code> by mistake, the action is
+<code>pending</code>. Stop before retrying. Save the current files and any staged
+changes, recover the pre-merge versions from known-good copies, check
+that no old forwarding links remain, and run <code>vault_reindex</code>. Only then
+reconsider the pending action. If a committed merge should stand or the
+originals are unavailable, preserve the history for operator review.
+Do not edit the journal to force a decision.</p>
+<p>For other actions, <code>not-landed</code> records the operator's finding and reopens
+the action. A <code>landed</code> write checks the target and its proposed body,
+commits outstanding work when configured and records ratification.</p>
+<p>A crash during a decision leaves its lease behind, but a retry on the
 same host does not wait out the 60s TTL: each lease holder records its pid and
 a host tag (a hash of the process lock's host identity), and <code>acquireLock</code>
 purges a lease whose host tag is ours and whose pid is dead

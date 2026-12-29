@@ -907,32 +907,63 @@ the servers; each stages or ratifies only while holding the vault process lock
 vault, and is never SIGTERMed by a stdio start. `--propose` takes the lock
 before extraction, so a busy vault costs no LLM calls.
 
-**Interrupted approvals.** An approve appends an `applying` record before it
-dispatches and its terminal `ratified` record after. A refusal before writing,
-including a stale write, or a shadow-mode dispatch returns the action to
-`pending`. If Git fails after the files are written or the process dies before
-the terminal record, the action stays `applying`. That status
-means "the write may or may not have landed": approve refuses it (it could
-apply twice), reject refuses it (it could stand over a landed write), the
-expiry sweep leaves it alone, and `vault_lint` lists it first with
-`interrupted: true`. A human inspects the target and any merge sources
-with `vault_read`, `vault_provenance`, `git diff HEAD` and `git log`, then calls
-`vault_ratify` with
-`resolve_interrupted: "landed"` — recorded as ratified, nothing re-applied — or
-`"not-landed"`, which returns it to `pending` to approve or reject again.
-For `"landed"`, the target must exist and its body must match the proposal
-for `write` and `merge`. For a merge, the resolver needs write access to
-all involved files. Each source other than the target must still be
-`superseded` and point to the target. Check for unrelated edits within those
-files before resolving because the checks cover only the links and proposed
-body. If Git failed, fix the Git problem first. Recovery commits every path the
-action writes that differs from `HEAD` (pathspec-scoped, so nothing else is
-swept in), authored as the approver whose write it was, under a `vault_ratify:`
-subject naming the action, before recording the decision. Vaults with
-`auto_commit: false` skip that commit. Logs written before this change have no
-`applying` records and collapse as before; a daftari that predates it reads
-`applying` as a non-pending status, so it neither re-applies nor expires the
-action. A crash during a decision leaves its lease behind, but a retry on the
+**Interrupted approvals.** Before the first file write, an approval appends
+an `applying` record. Success appends `ratified`. Pre-write refusals and
+shadow mode leave the action `pending`. An interrupted approval stays
+`applying`. Approve, reject and expiry leave it alone. `vault_lint` lists it
+first with `interrupted: true`.
+
+A staged merge holds the file leases and records each distinct canonical
+path with its original and intended SHA-256 hashes in the applying entry of
+`.daftari/staged-actions.jsonl`. A null original means the target was
+absent. A target that is also a source appears once. A failed write can
+truncate a file even if the first write fails. Daftari reopens automatically
+only if every original still matches. The verifier refuses invalid UTF-8
+because text decoding could hide damaged bytes. The journal stores hashes,
+so keep backups of uncommitted edits.
+
+**Recovering an interrupted merge.** Pause other editors. Preserve copies
+of the target and both sources outside the vault before changing anything.
+Inspect `git diff HEAD`, `git diff --cached`, `git status`, `git log`,
+`vault_read` and `vault_provenance`. A new target may be untracked. Compare
+each file with the latest applying entry for that action. The resolver
+needs ratification and write access to every involved collection.
+
+- **Restore and retry.** Restore each original from a verified copy.
+  Use Git only when the saved original matches that revision. Move a new
+  target aside only if its original was absent. Resolve with
+  `vault_ratify({ id, principal, resolve_interrupted: "not-landed" })`.
+  It verifies the entire original set under lease before returning the
+  action to `pending`. Review it again before approving or rejecting.
+- **Finish a repair.** If the intended files are already present or can
+  be reconstructed exactly, check every intended hash. Each retired source
+  must point to the target and the target must contain the proposed body.
+  Fix any Git failure and call
+  `vault_ratify({ id, principal, resolve_interrupted: "landed" })`. Recovery
+  commits only the involved paths that differ from `HEAD`, as the original
+  approver, unless `auto_commit: false`. It records ratification without
+  replaying the merge.
+- **Mixed or uncertain state.** Leave the action `applying`. Neither
+  resolution overwrites files. Preserve unrelated edits separately and
+  reconcile them after verifying one complete set. Successful resolution
+  refreshes the affected index entries. Run `vault_reindex` if that fails.
+
+Older applying records without hashes still support `landed` after the
+body and forwarding checks. Review all other edits manually. Daftari
+cannot verify restoration from those records and refuses `not-landed`.
+If an older client already chose `not-landed` by mistake, the action is
+`pending`. Stop before retrying. Save the current files and any staged
+changes, recover the pre-merge versions from known-good copies, check
+that no old forwarding links remain, and run `vault_reindex`. Only then
+reconsider the pending action. If a committed merge should stand or the
+originals are unavailable, preserve the history for operator review.
+Do not edit the journal to force a decision.
+
+For other actions, `not-landed` records the operator's finding and reopens
+the action. A `landed` write checks the target and its proposed body,
+commits outstanding work when configured and records ratification.
+
+A crash during a decision leaves its lease behind, but a retry on the
 same host does not wait out the 60s TTL: each lease holder records its pid and
 a host tag (a hash of the process lock's host identity), and `acquireLock`
 purges a lease whose host tag is ours and whose pid is dead
