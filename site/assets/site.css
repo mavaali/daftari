@@ -122,7 +122,7 @@ time { font: .86rem var(--mono); color: var(--muted); }
 .cinema :focus-visible { outline-color: #ffb392; }
 
 /* One question, two memories */
-.dispute {
+.page-section.dispute {
   background: radial-gradient(120% 90% at 18% 0%, #2b2c28 0%, #171816 46%, #0e0f0e 100%);
   color: #dcdbd4;
   padding: clamp(2.5rem, 4.1vw, 4rem) clamp(1.45rem, 5vw, 4.15rem);
