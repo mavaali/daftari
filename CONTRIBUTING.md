@@ -98,14 +98,21 @@ test suite, verifies the tag matches `package.json`, then publishes with
 provenance.
 
 1. Open a release PR that bumps `version` in `package.json` and updates
-   `CHANGELOG.md`. (`src/index.ts` reads its version from `package.json` via
-   `server.ts` — nothing else to bump.)
+   `CHANGELOG.md`. Run `npm run build && npm run sync:release` to update
+   `server.json` and `manifest.json` in the same PR.
 2. Merge it, then tag the merge commit and push the tag:
 
    ```bash
    git tag v1.31.0
    git push origin v1.31.0
    ```
+
+After npm publishes, the `mcp-registry` job checks the exact public package
+name, version and `mcpName` before logging in. It waits up to ten minutes
+across npm visibility checks and MCP retries. Only an explicitly retryable
+npm `package_version_not_found` response triggers another submission. If the
+wait expires, confirm the version is visible on npm and rerun only
+`mcp-registry`. Leave the existing tag, npm publication and GitHub release intact.
 
 One-time npmjs.com setup: package settings → Publishing access → add a
 Trusted Publisher (GitHub Actions, repository `mavaali/daftari`, workflow
