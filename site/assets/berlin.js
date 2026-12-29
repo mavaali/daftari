@@ -3,6 +3,7 @@
   const files = [...desk.querySelectorAll(".files a")];
   const papers = [...desk.querySelectorAll("article")];
   const read = new Set();
+  const done = new Set();
   const progress = desk.querySelector("#progress");
   const choices = document.querySelector(".choices");
   const result = document.querySelector("#result");
@@ -29,10 +30,12 @@
     }
   }
 
-  // Red-pen each line of the draft once the file that tests it has been opened.
+  // Red-pen a line of the draft once the player has moved on from the file
+  // that tests it. The first file is shown on load, so being shown is not
+  // enough: the note would appear before anyone had read anything.
   function mark() {
     for (const claim of claims) {
-      const checked = read.has(Number(claim.dataset.file));
+      const checked = done.has(Number(claim.dataset.file));
       claim.toggleAttribute("data-checked", checked);
       if (claim.classList.contains("omitted")) claim.hidden = !checked;
       else claim.querySelector(".pen").hidden = !checked;
@@ -41,8 +44,11 @@
 
   function navigate(initial) {
     const index = files.findIndex(link => link.hash === location.hash);
+    const current = files.findIndex(link => link.hasAttribute("aria-current"));
+    if (!initial && current >= 0 && current !== index) done.add(current);
     if (index >= 0) show(index, !initial);
     else if (initial || !location.hash) show(0, false);
+    if (index < 0) mark();
     if (location.hash === "#decision" && !initial) call.focus({ preventScroll: true });
   }
 
@@ -63,6 +69,7 @@
 
   reset.addEventListener("click", () => {
     read.clear();
+    done.clear();
     result.open = false;
     reset.hidden = true;
     for (const outcome of outcomes) outcome.hidden = true;
