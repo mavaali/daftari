@@ -7,11 +7,11 @@
 // on the OpenRouter key itself. See the README.
 
 export type Limits = {
-  /** Requests one address may make per minute. */
+  /** Requests one player may make per minute. */
   perMinute: number;
-  /** Requests one address may make per UTC day. */
+  /** Requests one player may make per UTC day. */
   perDay: number;
-  /** Requests this instance will serve per UTC day, across all addresses. */
+  /** Requests this instance will serve per UTC day, across all players. */
   globalPerDay: number;
   /** Messages allowed in one game before the player must start over. */
   maxTurns: number;
@@ -28,8 +28,8 @@ export const CLOSED = "The Bureau is closed for the day. Come back tomorrow.";
 
 const DEFAULTS: Limits = {
   perMinute: 8,
-  perDay: 120,
-  globalPerDay: 3000,
+  perDay: 60,
+  globalPerDay: 400,
   maxTurns: 80,
   maxBodyBytes: 200_000,
 };
@@ -54,6 +54,37 @@ export function readLimits(env: Env): Limits {
     maxTurns: positiveInt(env.GM_MAX_TURNS, DEFAULTS.maxTurns),
     maxBodyBytes: positiveInt(env.GM_MAX_BODY_BYTES, DEFAULTS.maxBodyBytes),
   };
+}
+
+export const UNINVITED = "That invitation code is not recognised.";
+
+/**
+ * How the game decides who may play.
+ * - `invite`: only requests carrying one of these codes. The default: with no
+ *   codes configured the set is empty and nobody can play, so a deploy that
+ *   forgot its settings spends nothing.
+ * - `open`: anyone, limited per address. Only when GM_OPEN is set on purpose.
+ */
+export type Access = { mode: "open" } | { mode: "invite"; codes: Set<string> };
+
+export function readAccess(env: Env): Access {
+  if (env.GM_OPEN === "1" || env.GM_OPEN === "true") return { mode: "open" };
+  const codes = (env.GM_INVITE_CODES ?? "")
+    .split(",")
+    .map((code) => code.trim())
+    .filter((code) => code.length > 0);
+  return { mode: "invite", codes: new Set(codes) };
+}
+
+/**
+ * Who to count this request against, or null when the caller may not play.
+ * An invited player is counted by code, so the daily limit is a budget per
+ * invitation whatever network they play from.
+ */
+export function playerKey(headers: Headers, access: Access): string | null {
+  if (access.mode === "open") return `address:${clientAddress(headers)}`;
+  const code = headers.get("x-invite-code")?.trim() ?? "";
+  return access.codes.has(code) ? `invite:${code}` : null;
 }
 
 export function isDisabled(env: Env): boolean {
@@ -120,7 +151,7 @@ export function readHistory(body: unknown): Msg[] | null {
   return history.at(-1)?.role === "user" ? history : null;
 }
 
-/** Count one request from `address` at time `now` and say whether to serve it. */
+/** Count one request from `address` (a player key) at time `now` and say whether to serve it. */
 export function admit(address: string, now: number, limits: Limits): Verdict {
   const minute = Math.floor(now / MINUTE);
   const day = Math.floor(now / DAY);

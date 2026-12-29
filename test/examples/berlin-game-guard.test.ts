@@ -4,6 +4,8 @@ import {
   CLOSED,
   clientAddress,
   isDisabled,
+  playerKey,
+  readAccess,
   readHistory,
   readLimits,
   resetCounters,
@@ -20,8 +22,8 @@ describe("berlin game guard", () => {
   it("reads limits from the environment and ignores invalid values", () => {
     expect(limits).toEqual({
       perMinute: 8,
-      perDay: 120,
-      globalPerDay: 3000,
+      perDay: 60,
+      globalPerDay: 400,
       maxTurns: 80,
       maxBodyBytes: 200_000,
     });
@@ -31,7 +33,7 @@ describe("berlin game guard", () => {
       GM_MAX_TURNS: "abc",
     });
     expect(custom.perMinute).toBe(3);
-    expect(custom.perDay).toBe(120);
+    expect(custom.perDay).toBe(60);
     expect(custom.maxTurns).toBe(80);
     expect(isDisabled({ GM_DISABLED: "1" })).toBe(true);
     expect(isDisabled({})).toBe(false);
@@ -67,6 +69,38 @@ describe("berlin game guard", () => {
     expect(admit("busy", now, open).ok).toBe(true);
     for (let i = 0; i < 2000; i++) admit(`flood-${i}`, now, open);
     expect(admit("busy", now, open)).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it("lets nobody play until a code is configured, then only listed codes", () => {
+    const none = readAccess({});
+    expect(none).toEqual({ mode: "invite", codes: new Set() });
+    expect(playerKey(headers({ "x-invite-code": "" }), none)).toBeNull();
+    expect(playerKey(headers({}), none)).toBeNull();
+
+    const access = readAccess({ GM_INVITE_CODES: " wren , sparrow,," });
+    expect(playerKey(headers({ "x-invite-code": "wren" }), access)).toBe("invite:wren");
+    expect(playerKey(headers({ "x-invite-code": " sparrow " }), access)).toBe("invite:sparrow");
+    expect(playerKey(headers({ "x-invite-code": "magpie" }), access)).toBeNull();
+    expect(playerKey(headers({}), access)).toBeNull();
+  });
+
+  it("counts an invited player by code, whatever address they come from", () => {
+    const access = readAccess({ GM_INVITE_CODES: "wren" });
+    const tight = { ...limits, perMinute: 2 };
+    const from = (ip: string) => headers({ "x-invite-code": "wren", "x-real-ip": ip });
+    for (const ip of ["1.1.1.1", "2.2.2.2"]) {
+      expect(admit(playerKey(from(ip), access) as string, now, tight).ok).toBe(true);
+    }
+    expect(admit(playerKey(from("3.3.3.3"), access) as string, now, tight)).toMatchObject({
+      ok: false,
+      status: 429,
+    });
+  });
+
+  it("plays open only when GM_OPEN is set, keyed by address", () => {
+    const open = readAccess({ GM_OPEN: "1", GM_INVITE_CODES: "wren" });
+    expect(open).toEqual({ mode: "open" });
+    expect(playerKey(headers({ "x-real-ip": "1.2.3.4" }), open)).toBe("address:1.2.3.4");
   });
 
   it("takes the address from proxy-set headers, never the caller's left-most entry", () => {

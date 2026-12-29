@@ -1,11 +1,13 @@
 import {
   admit,
   CLOSED,
-  clientAddress,
   isDisabled,
+  playerKey,
+  readAccess,
   readHistory,
   readLimits,
   sameOrigin,
+  UNINVITED,
 } from "@/lib/guard";
 import { buildSystemPrompt } from "@/lib/system-prompt";
 
@@ -29,6 +31,8 @@ export async function POST(req: Request) {
   // Every check below runs before any money is spent upstream.
   if (isDisabled(process.env)) return refuse(503, CLOSED);
   if (!sameOrigin(req.headers)) return refuse(403, "Open the game in a browser to play.");
+  const player = playerKey(req.headers, readAccess(process.env));
+  if (!player) return refuse(401, UNINVITED);
   const limits = readLimits(process.env);
   if (Number(req.headers.get("content-length") ?? 0) > limits.maxBodyBytes) {
     return refuse(413, "That message is too long.");
@@ -48,7 +52,7 @@ export async function POST(req: Request) {
   if (history.length > limits.maxTurns) {
     return refuse(409, "This case has run long. Reload the page to start a new game.");
   }
-  const verdict = admit(clientAddress(req.headers), Date.now(), limits);
+  const verdict = admit(player, Date.now(), limits);
   if (!verdict.ok) return refuse(verdict.status, verdict.message);
 
   // Guard against abuse: cap history length and per-message size.
