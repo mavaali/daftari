@@ -9,7 +9,10 @@ import {
   mkdtempSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
+  unlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +29,7 @@ import {
   type MountRegistry,
   setMountRegistry,
 } from "../../src/federation/mounts.js";
+import { isIndexFresh } from "../../src/search/reindex.js";
 import { indexDbPath } from "../../src/storage/index-db.js";
 import { clearConfigCache } from "../../src/utils/config.js";
 
@@ -137,6 +141,75 @@ describe("per-mount index location", () => {
     expect(result.value.chunkCount).toBeGreaterThan(0);
   });
 
+  it("checks mount contents at startup but uses file stamps on repeated searches", async () => {
+    const { mounts } = await mountRef("lexical");
+    const mount = mounts.get("research");
+    if (!mount?.root) throw new Error("mount not loaded");
+    const file = join(mount.root, "pricing", "plan-pro.md");
+    const time = new Date(1700000000000);
+    utimesSync(file, time, time);
+    const local = await import("../../src/storage/local.js");
+    const reads = vi.spyOn(local, "readFile");
+    try {
+      await buildMountIndexes([mount], () => {});
+      expect(reads).toHaveBeenCalledWith(file);
+      reads.mockClear();
+      for (let i = 0; i < 3; i++) {
+        expect(await ensureMountIndexFresh(mount)).toEqual({ ok: true, value: null });
+      }
+      expect(reads).not.toHaveBeenCalled();
+
+      // A new startup and a canonical freshness check still verify bytes.
+      await buildMountIndexes([mount], () => {});
+      expect(reads).toHaveBeenCalledWith(file);
+      reads.mockClear();
+      expect(await isIndexFresh(mount.root)).toBe(true);
+      expect(reads).toHaveBeenCalledWith(file);
+
+      // Replacing the inode with the same file size and mtime must not hit the cache.
+      const replacement = join(mount.root, "replacement.tmp");
+      writeFileSync(replacement, doc("Plan Pro", "Costs $60/month."));
+      utimesSync(replacement, time, time);
+      renameSync(replacement, file);
+      expect(await ensureMountIndexFresh(mount)).toMatchObject({
+        ok: true,
+        value: { documentCount: 1 },
+      });
+      expect(await isIndexFresh(mount.root)).toBe(true);
+      reads.mockClear();
+      expect(await ensureMountIndexFresh(mount)).toEqual({ ok: true, value: null });
+      expect(reads).not.toHaveBeenCalled();
+      unlinkSync(file);
+      expect(await ensureMountIndexFresh(mount)).toMatchObject({
+        ok: true,
+        value: { documentCount: 0 },
+      });
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("verifies a lazy mount once even when its existing index is current", async () => {
+    const { mounts } = await mountRef("lexical");
+    const mount = mounts.get("research");
+    if (!mount?.root) throw new Error("mount not loaded");
+    expect((await reindexMount(mount)).ok).toBe(true);
+    const other = { ...mount };
+    const local = await import("../../src/storage/local.js");
+    const reads = vi.spyOn(local, "readFile");
+    try {
+      expect(await ensureMountIndexFresh(other)).toEqual({ ok: true, value: null });
+      expect(reads).toHaveBeenCalledTimes(1);
+      reads.mockClear();
+      expect(await ensureMountIndexFresh(other)).toEqual({ ok: true, value: null });
+      expect(reads).not.toHaveBeenCalled();
+      expect((await reindexMount(other)).ok).toBe(true);
+      expect(reads).toHaveBeenCalledWith(join(mount.root, "pricing", "plan-pro.md"));
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it("warns once at startup and reuses a partial mount while the same file remains unreadable", async () => {
     const { mounts } = await mountRef("lexical");
     const mount = mounts.get("research");
@@ -155,7 +228,9 @@ describe("per-mount index location", () => {
       const log: string[] = [];
       await buildMountIndexes([mount], (line) => log.push(line));
       expect(log).toEqual([expect.stringContaining("partial index")]);
+      failed.mockClear();
       expect(await ensureMountIndexFresh(mount)).toEqual({ ok: true, value: null });
+      expect(failed.mock.calls.map(([path]) => path)).toEqual([off]);
     } finally {
       failed.mockRestore();
     }

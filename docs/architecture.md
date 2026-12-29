@@ -416,8 +416,18 @@ the writes settle.
 
 At startup, Daftari reads and hashes the files to check the manifest.
 This catches missed notifications and edits that preserve modification
-times. The first start with an older timestamp-only manifest rebuilds the
-index, reusing cached embeddings.
+times. A version includes the device, inode, size, modification and change
+times, and content. Moving an index to another filesystem or replacing
+files can trigger a rebuild even when the text is unchanged. That rebuild
+reuses cached embeddings, as does the first start with an older
+timestamp-only manifest.
+
+A mount verifies content at startup or its first lazy search. Subsequent
+federated searches still list the paths and check file metadata against
+the last verified versions. They avoid re-reading unchanged indexed files.
+Each rebuild reads and verifies content again. On a filesystem that can
+hide changes to all of those metadata fields, run an explicit
+`vault_reindex` for the mount to force a full read.
 
 An unreadable file with a stable filesystem identity gets an omission
 marker. Each startup and mount check tries the read again. If the same

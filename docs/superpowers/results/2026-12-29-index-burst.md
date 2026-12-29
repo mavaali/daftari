@@ -40,7 +40,20 @@ node --import tsx scripts/benchmark-index-burst.mjs deferred
 
 [DATA] The regression checks also reproduced the old race before the fix. On the original nine-case subset, eight tests failed, including reversed completion, an in-flight deletion and a cold rebuild with concurrent edits. On the patched revision 6,100 tests passed, including checks of those three races. Another 17 tests were skipped. The independent [review](https://github.com/mavaali/daftari/pull/704#pullrequestreview-6540701922) requested the raw benchmark evidence.
 
-## Raw output
+## Follow-up on mounted vaults
+
+[DATA] The [review of the combined branch](https://github.com/mavaali/daftari/pull/704#discussion_r5083415218) caught a different workload. On 9b51459, the check before federated searches read every file again. After the fix, a loaded mount reuses a version only for an existing row whose device, inode, size and both timestamps still match. The full startup and rebuild checks still read the files. Missing rows and unreadable files are retried.
+
+[DATA] I instrumented Markdown reads on a fresh lexical mount of 1,000 files. Both builds made 2,000 Markdown reads at startup, including verification. These numbers cover nine additional unchanged calls to `ensureMountIndexFresh` on the same mount, excluding search and ranking. Each row shows the median time for one check and total Markdown reads across all nine calls. Each check still lists paths and checks filesystem metadata.
+
+| File size | Median before → after | Reads before → after |
+| --- | ---: | ---: |
+| 8 KiB | 61.8 → 29.1 ms | 9,000 → 0 |
+| 32 KiB | 86.6 → 28.6 ms | 9,000 → 0 |
+
+[DATA] The regression tests in [mount-index.test.ts](../../../test/federation/mount-index.test.ts) and [search.test.ts](../../../test/federation/search.test.ts) check startup, lazy loading, repeated queries, related searches, an inode replacement with the original size and mtime, deletion and recovery of an unreadable file.
+
+## Raw burst output
 
 [DATA] The first two blocks contain every burst run in round order. The last two contain every warm probe. All data came from disposable fixtures.
 

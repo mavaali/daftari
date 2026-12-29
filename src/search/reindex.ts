@@ -64,7 +64,7 @@ import {
 import { normalizeIsoDate } from "../utils/dates.js";
 import { sha256Hex } from "../utils/hash.js";
 import { tokenize } from "./bm25.js";
-import { readSnapshot, UNREADABLE_PREFIX } from "./file-version.js";
+import { type FileVersion, readSnapshot, stampMatches, UNREADABLE_PREFIX } from "./file-version.js";
 import { embedForIndex } from "./index-embeddings.js";
 import { chunkText, getProvider } from "./vector.js";
 
@@ -144,17 +144,31 @@ function sameIndexInputs(vaultRoot: string, staged: DaftariConfig): boolean {
   return inputs(live.value) === inputs(staged);
 }
 
+// Process-local, scoped to one loaded mount. Keep only stamps and version
+// hashes, never the text. Neither startup nor rebuild trusts previous stamps.
+export type MountVersions = Map<string, FileVersion>;
+
 // Keep the same bounded I/O fan-out for staging and verification (#7).
 const REINDEX_IO_CONCURRENCY = 8;
 
 async function buildManifest(
   vaultRoot: string,
   indexed?: ReadonlySet<string>,
+  mountVersions?: MountVersions,
 ): Promise<Manifest | null> {
   const list = await listFiles(vaultRoot);
   if (!list.ok) return null;
+  // A rebuild can retry with a different path set.
+  if (!indexed) mountVersions?.clear();
+  // Rebuild passes have no row set and always verify the staged bytes.
+  // Missing rows (including skipped and unreadable files) always retry.
   const entries = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, async (path) => {
+    const known = mountVersions?.get(path);
+    if (known && indexed?.has(path) && (await stampMatches(vaultRoot, path, known.stamp)))
+      return [path, known.version] as const;
     const snapshot = await readSnapshot(vaultRoot, path);
+    if (mountVersions && snapshot.kind === "read")
+      mountVersions.set(path, { stamp: snapshot.stamp, version: snapshot.version });
     if (snapshot.kind === "unstable" || snapshot.kind === "missing") return null;
     // A full rebuild records versions for readable parse failures too.
     // At startup re-parse only paths without a row. A valid document
@@ -216,7 +230,10 @@ export async function isIndexFresh(vaultRoot: string): Promise<boolean> {
   return (await checkStartupIndex(vaultRoot)) === "fresh";
 }
 
-export async function checkStartupIndex(vaultRoot: string): Promise<"fresh" | "partial" | "stale"> {
+export async function checkStartupIndex(
+  vaultRoot: string,
+  mountVersions?: MountVersions,
+): Promise<"fresh" | "partial" | "stale"> {
   const config = loadConfig(vaultRoot);
   if (!config.ok) return "stale";
   const dbResult = openIndexForActiveProvider(vaultRoot);
@@ -230,7 +247,7 @@ export async function checkStartupIndex(vaultRoot: string): Promise<"fresh" | "p
       return "stale";
     }
     if (!getMeta(db, MANIFEST_META_KEY)) return "stale";
-    const current = await buildManifest(vaultRoot, indexed);
+    const current = await buildManifest(vaultRoot, indexed, mountVersions);
     if (!current || !sameIndexInputs(vaultRoot, config.value)) return "stale";
     const stored = readManifest(db);
     if (!stored || !manifestsMatch(stored, current)) return "stale";
@@ -300,6 +317,8 @@ export interface ReindexOptions {
   // REFERENCED vault's private state — mounts expose documents, not vault
   // state, so a mount index must never ingest it.
   skipVaultState?: boolean;
+  // Record verified versions during a mount build for subsequent searches.
+  mountVersions?: MountVersions;
 }
 
 // #54: embeddings land in the durable content-addressed cache PER BATCH, not
@@ -684,7 +703,7 @@ async function rebuildPass(
     // can also change a row we already checked while the scan is in flight.
     // Never substitute the later observation for the version we parsed.
     const before = getMeta(db, MANIFEST_META_KEY);
-    const current = await buildManifest(vaultRoot);
+    const current = await buildManifest(vaultRoot, undefined, opts.mountVersions);
     if (
       !current ||
       !manifestsMatch(manifest, current) ||

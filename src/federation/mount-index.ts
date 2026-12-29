@@ -3,15 +3,17 @@
 // Each available mount gets its own derived index — built from the mount's
 // markdown with the canonical process's OWN embedding provider, stored under
 // the canonical `.daftari/federation/<alias>/` via the index-location
-// redirect. Freshness is startup-only: the manifest-vs-disk check runs once
-// per mount at boot (and lazily before a first federated search), and after
-// that the index refreshes only through an explicit vault_reindex — no
-// watchers on mounts.
+// redirect. Startup and explicit reindex verify the files. Between them
+// federated search checks the path set and file stamps without rereading
+// unchanged documents. There are no watchers on mounts.
 
 import { err, ok, type Result } from "../frontmatter/types.js";
-import type { ReindexOptions, ReindexResult } from "../search/reindex.js";
+import type { MountVersions, ReindexOptions, ReindexResult } from "../search/reindex.js";
 import { checkStartupIndex, reindexVault } from "../search/reindex.js";
 import type { LoadedMount } from "./mounts.js";
+
+// A new registry (even for the same root) gets a full first check.
+const verified = new WeakMap<LoadedMount, MountVersions>();
 
 // The reindex posture every mount build shares: never ingest the referenced
 // vault's `.daftari` state, and skip embeddings for `index: lexical` mounts.
@@ -27,7 +29,13 @@ export async function reindexMount(mount: LoadedMount): Promise<Result<ReindexRe
   if (mount.root === null) {
     return err(new Error(`mount "${mount.alias}" is unavailable — its path was not found`));
   }
-  return reindexVault(mount.root, mountReindexOptions(mount));
+  const versions: MountVersions = new Map();
+  const result = await reindexVault(mount.root, {
+    ...mountReindexOptions(mount),
+    mountVersions: versions,
+  });
+  if (result.ok) verified.set(mount, versions);
+  return result;
 }
 
 // Brings one mount's index up to date if the manifest-vs-disk check says it
@@ -40,16 +48,17 @@ export async function ensureMountIndexFresh(
   if (mount.root === null) {
     return err(new Error(`mount "${mount.alias}" is unavailable — its path was not found`));
   }
-  const status = await checkStartupIndex(mount.root);
+  // A failed or concurrent check must not mutate the last good observation.
+  const versions: MountVersions = new Map(verified.get(mount));
+  const status = await checkStartupIndex(mount.root, versions);
   if (status !== "stale") {
+    verified.set(mount, versions);
     const message =
       status === "fresh" ? "index is up to date" : "reusing partial index with unreadable files";
     notice?.(`mount "${mount.alias}": ${message}`);
     return ok(null);
   }
-  const rebuilt = await reindexVault(mount.root, mountReindexOptions(mount));
-  if (!rebuilt.ok) return rebuilt;
-  return ok(rebuilt.value);
+  return reindexMount(mount);
 }
 
 // Startup pass over every available mount, sequential by design: mounts share
@@ -63,6 +72,7 @@ export async function buildMountIndexes(
 ): Promise<void> {
   for (const mount of mounts) {
     if (mount.root === null) continue;
+    verified.delete(mount);
     const result = await ensureMountIndexFresh(mount, notice);
     if (!result.ok) {
       notice(`mount "${mount.alias}": index build failed: ${result.error.message}`);

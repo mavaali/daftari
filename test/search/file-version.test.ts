@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { err } from "../../src/frontmatter/types.js";
-import { readSnapshot, UNREADABLE_PREFIX } from "../../src/search/file-version.js";
+import { readSnapshot, stampMatches, UNREADABLE_PREFIX } from "../../src/search/file-version.js";
 import * as storage from "../../src/storage/local.js";
 
 describe("file versions", () => {
@@ -34,6 +34,9 @@ describe("file versions", () => {
     const next = await readSnapshot(root, "a.md");
     expect(first.kind).toBe("read");
     expect(next.kind).toBe("read");
+    if (first.kind !== "read" || next.kind !== "read") return;
+    expect(await stampMatches(root, "a.md", first.stamp)).toBe(false);
+    expect(await stampMatches(root, "a.md", next.stamp)).toBe(true);
     expect(next.version).not.toBe(first.version);
   });
 
@@ -46,6 +49,8 @@ describe("file versions", () => {
     expect(readable).toMatchObject({ kind: "read", text: "unchanged" });
     expect(readable.version).not.toBe(failure.version);
     unlinkSync(join(root, "a.md"));
+    if (readable.kind !== "read") return;
+    expect(await stampMatches(root, "a.md", readable.stamp)).toBe(false);
     expect(await readSnapshot(root, "a.md")).toMatchObject({ kind: "missing", version: null });
   });
 });
