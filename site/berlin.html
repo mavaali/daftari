@@ -175,13 +175,23 @@
     <div>
       <p class="kicker">Take the case home</p>
       <h2 id="local-case">Brief your own agent</h2>
-      <p>Download all 18 fictional documents with the reader role and the open tension. You’ll need Node.js 20.9 or newer, npm and an MCP client.</p>
+      <p>Download all 18 fictional documents with the reader role and the open tension. With Claude Desktop you need nothing else and no terminal. Other clients need Node.js 20.9 or newer and npm.</p>
       <a class="button download" href="berlin-bureau.zip" download>Download vault <span>ZIP ↓</span></a>
       <p><a href="docs/berlin-bureau.html#run-the-case-locally">Run from a checkout</a></p>
     </div>
     <div class="steps">
+      <div id="no-terminal">
+        <h3><span class="num">01</span> Claude Desktop, no terminal</h3>
+        <ol class="plain-steps">
+          <li>Download the vault and unzip it. You get a folder named <strong>berlin-bureau</strong>.</li>
+          <li>From the <a href="https://github.com/mavaali/daftari/releases/latest">latest Daftari release</a>, download the file ending in <code>.mcpb</code>. It is about 180 MB.</li>
+          <li>Open that file with Claude Desktop and install it.</li>
+          <li>Fill in the form. <strong>Vault path</strong> is the berlin-bureau folder. <strong>User</strong> is <code>analyst</code>. <strong>Role</strong> is <code>reader</code>. Leave the OpenAI key blank.</li>
+        </ol>
+        <p>The bundle supports Apple silicon Macs and 64-bit Windows. Then go to <a href="#compare">Compare briefings</a>.</p>
+      </div>
       <div>
-        <h3><span class="num">01</span> Connect the case</h3>
+        <h3><span class="num">02</span> Or connect by hand</h3>
         <p>Extract the ZIP into a new folder. Keep the hidden <code>.daftari</code> folder inside it.</p>
         <form id="configure" data-demo="berlin" hidden>
           <label for="path">Full path to the extracted folder</label>
@@ -199,7 +209,7 @@
         <p>Restart the client and let Daftari index the files. The first run may download a local embedding model.</p>
       </div>
       <div>
-        <h3><span class="num">02</span> Compare briefings</h3>
+        <h3 id="compare"><span class="num">03</span> Compare briefings</h3>
         <blockquote data-copy>Use the Berlin Bureau vault. Read FR-014, the go directive, FR-021 and FR-027. Can AMBER cross tonight? Cite all four files. Separate the order from the disputed fact. Leave the tension open and make no changes.</blockquote>
         <a class="text-link" href="docs/berlin-bureau.html#see-what-the-agent-sees">Check the calls behind the answer</a>
       </div>
