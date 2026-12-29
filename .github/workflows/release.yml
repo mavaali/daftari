@@ -165,8 +165,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$GITHUB_REF_NAME" "daftari-${GITHUB_REF_NAME#v}.mcpb" \
-            --repo "$GITHUB_REPOSITORY" --clobber
+          # Find the file rather than assume where the download put it.
+          FILE="$(find . -type f -name "daftari-${GITHUB_REF_NAME#v}.mcpb" -print -quit)"
+          if [ -z "$FILE" ]; then
+            echo "No daftari-${GITHUB_REF_NAME#v}.mcpb in the downloaded artifact:" >&2
+            find . -type f >&2
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$FILE" --repo "$GITHUB_REPOSITORY" --clobber
 
   # Publish server.json to the official MCP registry (slrf). Separate job,
   # after npm: the registry verifies the npm package's `mcpName`, so the
