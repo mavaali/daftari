@@ -1,9 +1,8 @@
 // Rebuilds the SQLite search index from the markdown files on disk.
 //
-// The index is a derived cache, so a reindex always clears it and rebuilds
-// from scratch — there is no incremental update path to drift out of sync.
-// Called on server start and by the vault_reindex tool / --reindex CLI flag.
-//
+// Publish rows and their staged file versions together. Rebuilds and
+// single-document updates may overlap, including during slow embeddings.
+
 // Embedding is content-addressed: each chunk's text is hashed (sha256), and
 // the embeddings table is keyed by (content_hash, model). A reindex hashes
 // every chunk, asks the cache which (hash, model) pairs already exist, and
@@ -17,7 +16,7 @@
 // inserted, so the join in vector.ts comes back null and search degrades to
 // lexical-only.
 
-import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import { rebuildEdgesIndex } from "../curation/edges.js";
 import { missingGovernanceJournalsWarning } from "../curation/governance-journals.js";
 import { hasLocalSourceRef, outgoingEdges } from "../curation/source-refs.js";
@@ -54,13 +53,7 @@ import {
   replaceDocumentFields,
   setMeta,
 } from "../storage/index-db.js";
-import {
-  collectionOfPath,
-  listFiles,
-  matchesIgnoreList,
-  readFile,
-  resolveVaultPath,
-} from "../storage/local.js";
+import { collectionOfPath, listFiles, matchesIgnoreList } from "../storage/local.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
 import {
   type DaftariConfig,
@@ -71,7 +64,9 @@ import {
 import { normalizeIsoDate } from "../utils/dates.js";
 import { sha256Hex } from "../utils/hash.js";
 import { tokenize } from "./bm25.js";
-import { chunkText, embed, getProvider } from "./vector.js";
+import { type FileVersion, readSnapshot, stampMatches, UNREADABLE_PREFIX } from "./file-version.js";
+import { embedForIndex } from "./index-embeddings.js";
+import { chunkText, getProvider } from "./vector.js";
 
 // Opens the index DB with the active embedding provider's dim, so the
 // sqlite-vec virtual table is created (or rebuilt) at the right
@@ -124,10 +119,10 @@ function readCachedVector(db: IndexDb, hash: string, modelId: string): Float32Ar
   return blob === null ? null : blobToEmbedding(blob);
 }
 
-// Manifest key in the meta table: JSON object mapping vault-relative path to
-// mtime in ms. Written at the end of a successful reindex and updated by
-// indexDocument after each incremental write, so a startup freshness check
-// can decide whether the persisted index already reflects the files on disk.
+// A version covers both the file identity and the actual Markdown. Older
+// mtime-only entries can never match. A null observation is unverifiable.
+type Manifest = Record<string, string | null>;
+const MAX_ATTEMPTS = 3;
 const MANIFEST_META_KEY = "vault_manifest";
 const INDEXED_FIELDS_META_KEY = "indexed_fields_fingerprint";
 export function indexedFieldsFingerprint(fields: IndexedFieldDeclaration[]): string {
@@ -138,103 +133,131 @@ export function indexedFieldsFingerprint(fields: IndexedFieldDeclaration[]): str
   );
 }
 
-// How many files the reindex fan-outs (the stat pass in buildManifest and the
-// readFile+parse pass in stageDocuments) keep in flight at once. Benchmarked
-// on a 3200-file vault (#7): serial→8 cut the stat pass ~24% (72→55ms) and
-// staging ~39% (270→164ms); 16+ bought <3% more and UNBOUNDED was slower than
-// 8 for stat. 8 sits on the plateau while bounding fd/memory pressure on the
-// startup hot path (buildManifest runs on every server start via isIndexFresh).
-const REINDEX_IO_CONCURRENCY = 8;
-
-// Walks the vault and produces a fresh path→mtimeMs map. Returns null if any
-// file cannot be stat'd or the file listing fails — caller treats null as
-// "can't prove freshness, fall back to a full reindex."
-async function buildManifest(vaultRoot: string): Promise<Record<string, number> | null> {
-  const list = await listFiles(vaultRoot);
-  if (!list.ok) return null;
-  // Bounded fan-out (#7): stat REINDEX_IO_CONCURRENCY files at a time instead
-  // of one-by-one. Any failure rejects, which maps to the same null the serial
-  // version returned; results come back in input order.
-  try {
-    const mtimes = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, async (relPath) => {
-      const resolved = resolveVaultPath(vaultRoot, relPath);
-      if (!resolved.ok) throw resolved.error;
-      const st = await stat(resolved.value.absPath);
-      return st.mtimeMs;
-    });
-    const manifest: Record<string, number> = {};
-    for (let i = 0; i < list.value.length; i++) {
-      const relPath = list.value[i];
-      const mtime = mtimes[i];
-      if (relPath === undefined || mtime === undefined) return null;
-      manifest[relPath] = mtime;
-    }
-    return manifest;
-  } catch {
-    return null;
-  }
+// The same bytes may no longer be indexable, or project different fields,
+// after a config reload. loadConfig returns the cached object on a hit.
+function sameIndexInputs(vaultRoot: string, staged: DaftariConfig): boolean {
+  const live = loadConfig(vaultRoot);
+  if (!live.ok) return false;
+  if (live.value === staged) return true;
+  const inputs = (config: DaftariConfig) =>
+    JSON.stringify([config.ignore, config.schemaExtensions, config.indexedFields]);
+  return inputs(live.value) === inputs(staged);
 }
 
-export function readManifest(db: IndexDb): Record<string, number> | null {
+// Process-local, scoped to one loaded mount. Keep only stamps and version
+// hashes, never the text. Neither startup nor rebuild trusts previous stamps.
+export type MountVersions = Map<string, FileVersion>;
+
+// Keep the same bounded I/O fan-out for staging and verification (#7).
+const REINDEX_IO_CONCURRENCY = 8;
+
+async function buildManifest(
+  vaultRoot: string,
+  indexed?: ReadonlySet<string>,
+  mountVersions?: MountVersions,
+): Promise<Manifest | null> {
+  const list = await listFiles(vaultRoot);
+  if (!list.ok) return null;
+  // A rebuild can retry with a different path set.
+  if (!indexed) mountVersions?.clear();
+  // Rebuild passes have no row set and always verify the staged bytes.
+  // Missing rows (including skipped and unreadable files) always retry.
+  const entries = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, async (path) => {
+    const known = mountVersions?.get(path);
+    if (known && indexed?.has(path) && (await stampMatches(vaultRoot, path, known.stamp)))
+      return [path, known.version] as const;
+    const snapshot = await readSnapshot(vaultRoot, path);
+    if (mountVersions && snapshot.kind === "read")
+      mountVersions.set(path, { stamp: snapshot.stamp, version: snapshot.version });
+    if (snapshot.kind === "unstable" || snapshot.kind === "missing") return null;
+    // A full rebuild records versions for readable parse failures too.
+    // At startup re-parse only paths without a row. A valid document
+    // missing from SQLite is stale even when its version still matches.
+    if (
+      indexed &&
+      !indexed.has(path) &&
+      snapshot.kind === "read" &&
+      parseDocument(snapshot.text).ok
+    )
+      return null;
+    return [path, snapshot.version] as const;
+  });
+  return entries.every((entry) => entry !== null) ? Object.fromEntries(entries) : null;
+}
+
+export function readManifest(db: IndexDb): Manifest | null {
   const raw = getMeta(db, MANIFEST_META_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    return parsed as Record<string, number>;
+    return parsed as Manifest;
   } catch {
     return null;
   }
 }
 
-// Drops a document from the index and patches the manifest so the next startup
-// freshness check does not read the missing entry as drift. A malformed
-// manifest reads as null — non-fatal; the next full reindex rewrites it.
-export function evictDocument(db: IndexDb, relPath: string): void {
-  deleteDocument(db, relPath);
-  const manifest = readManifest(db);
-  if (manifest && relPath in manifest) {
-    delete manifest[relPath];
-    writeManifest(db, manifest);
-  }
+// Rows and their certificate must change in the same SQLite transaction.
+// Reading before an await and then overwriting the entire map loses updates
+// to unrelated paths during a burst.
+function patchManifest(db: IndexDb, path: string, version: string | null) {
+  // SQLite merge-patch addresses keys literally, even for quoted paths.
+  // A JSON null removes that key. Leave a malformed manifest stale.
+  db.prepare(
+    "UPDATE meta SET value = json_patch(value, ?) WHERE key = ? AND json_valid(value)",
+  ).run(JSON.stringify({ [path]: version }), MANIFEST_META_KEY);
 }
 
-export function writeManifest(db: IndexDb, manifest: Record<string, number>): void {
+export function evictDocument(db: IndexDb, relPath: string): void {
+  db.transaction(() => {
+    deleteDocument(db, relPath);
+    patchManifest(db, relPath, null);
+  })();
+}
+
+export function writeManifest(db: IndexDb, manifest: Manifest): void {
   setMeta(db, MANIFEST_META_KEY, JSON.stringify(manifest));
 }
 
-function manifestsMatch(a: Record<string, number>, b: Record<string, number>): boolean {
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
-  if (aKeys.length !== bKeys.length) return false;
-  for (const key of aKeys) {
-    if (a[key] !== b[key]) return false;
-  }
-  return true;
+function manifestsMatch(a: Manifest, b: Manifest): boolean {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path]);
 }
 
-// Returns true when the persisted index already reflects every markdown file
-// on disk: doc count is non-zero, a manifest exists, and every file's mtime
-// matches the stored value. Used by `main()` to skip a 20+ minute re-embed
-// pass on every restart of a vault that hasn't changed.
+// A repeated read failure can leave the same row absent across restarts.
+// Reuse the readable rows, but never certify an incomplete index as fresh.
 export async function isIndexFresh(vaultRoot: string): Promise<boolean> {
+  return (await checkStartupIndex(vaultRoot)) === "fresh";
+}
+
+export async function checkStartupIndex(
+  vaultRoot: string,
+  mountVersions?: MountVersions,
+): Promise<"fresh" | "partial" | "stale"> {
   const config = loadConfig(vaultRoot);
-  if (!config.ok) return false;
+  if (!config.ok) return "stale";
   const dbResult = openIndexForActiveProvider(vaultRoot);
-  if (!dbResult.ok) return false;
+  if (!dbResult.ok) return "stale";
   const db = dbResult.value;
   try {
-    if (documentCount(db) === 0) return false;
+    const indexed = new Set(allDocumentPaths(db));
     if (
       getMeta(db, INDEXED_FIELDS_META_KEY) !== indexedFieldsFingerprint(config.value.indexedFields)
     ) {
-      return false;
+      return "stale";
     }
+    if (!getMeta(db, MANIFEST_META_KEY)) return "stale";
+    const current = await buildManifest(vaultRoot, indexed, mountVersions);
+    if (!current || !sameIndexInputs(vaultRoot, config.value)) return "stale";
     const stored = readManifest(db);
-    if (!stored) return false;
-    const current = await buildManifest(vaultRoot);
-    if (!current) return false;
-    return manifestsMatch(stored, current);
+    if (!stored || !manifestsMatch(stored, current)) return "stale";
+    for (const path of indexed) {
+      if (!Object.hasOwn(stored, path) || stored[path]?.startsWith(UNREADABLE_PREFIX))
+        return "stale";
+    }
+    const versions = Object.values(current);
+    if (versions.length === 0 || versions.includes(null)) return "stale";
+    return versions.some((v) => v?.startsWith(UNREADABLE_PREFIX)) ? "partial" : "fresh";
   } finally {
     db.close();
   }
@@ -294,6 +317,8 @@ export interface ReindexOptions {
   // REFERENCED vault's private state — mounts expose documents, not vault
   // state, so a mount index must never ingest it.
   skipVaultState?: boolean;
+  // Record verified versions during a mount build for subsequent searches.
+  mountVersions?: MountVersions;
 }
 
 // #54: embeddings land in the durable content-addressed cache PER BATCH, not
@@ -341,8 +366,8 @@ interface StagedDocument {
 // (rather than aborting) keeps one bad file from sinking the whole rebuild;
 // carrying reasons keeps both buckets visible to the caller.
 type StageOutcome =
-  | { kind: "staged"; staged: StagedDocument; invalidReason: string | null }
-  | { kind: "skipped"; reason: string };
+  | { kind: "staged"; staged: StagedDocument; invalidReason: string | null; version: string }
+  | { kind: "skipped" | "missing" | "unstable" | "failed"; reason: string; version: string | null };
 
 // Reads and parses a single markdown file into the shape the index needs.
 // A file that cannot be read or whose YAML is malformed is "skipped" (not
@@ -402,14 +427,14 @@ async function stageOne(
   vaultRoot: string,
   relPath: string,
   config: DaftariConfig,
+  previous?: StageOutcome,
 ): Promise<StageOutcome> {
-  const resolved = resolveVaultPath(vaultRoot, relPath);
-  if (!resolved.ok)
-    return { kind: "skipped", reason: `path could not be resolved: ${resolved.error.message}` };
-  const file = await readFile(resolved.value.absPath);
-  if (!file.ok) return { kind: "skipped", reason: `file could not be read: ${file.error.message}` };
-  const parsed = parseDocument(file.value);
-  if (!parsed.ok) return { kind: "skipped", reason: parsed.error.message };
+  const snapshot = await readSnapshot(vaultRoot, relPath);
+  if (snapshot.kind !== "read") return snapshot;
+  if (previous?.version === snapshot.version) return previous;
+  const parsed = parseDocument(snapshot.text);
+  if (!parsed.ok)
+    return { kind: "skipped", reason: parsed.error.message, version: snapshot.version };
 
   // Frontmatter that parses (valid YAML) but violates the schema — e.g. an
   // unknown enum value. validateFrontmatter *coerces* such fields to their
@@ -438,6 +463,7 @@ async function stageOne(
 
   return {
     kind: "staged",
+    version: snapshot.version,
     invalidReason,
     staged: {
       doc: {
@@ -466,25 +492,28 @@ async function stageOne(
   };
 }
 
-// Reads and parses every markdown file into the shape the index needs. A file
-// that stageOne rejects is skipped (recorded in `skipped`) rather than
-// aborting the whole rebuild.
+// Skip malformed or unreadable files with a warning. A file that changed
+// during the read invalidates the pass. Two unstable reads both have null
+// versions and must never compare equal and evict the previous document.
 async function stageDocuments(
   vaultRoot: string,
   config: DaftariConfig,
+  prior: Map<string, StageOutcome>,
 ): Promise<
   Result<
     {
+      manifest: Manifest;
       staged: StagedDocument[];
       skipped: FlaggedDocument[];
       invalidFrontmatter: FlaggedDocument[];
-    },
+    } | null,
     Error
   >
 > {
   const list = await listFiles(vaultRoot);
   if (!list.ok) return list;
 
+  const manifest: Manifest = {};
   const staged: StagedDocument[] = [];
   const skipped: FlaggedDocument[] = [];
   const invalidFrontmatter: FlaggedDocument[] = [];
@@ -493,14 +522,18 @@ async function stageDocuments(
   // stageOne never throws (failures come back as "skipped" outcomes), and
   // mapWithConcurrency returns outcomes in input order, so the buckets below
   // are filled in exactly the order the serial loop produced.
-  const outcomes = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, (relPath) =>
-    stageOne(vaultRoot, relPath, config),
-  );
+  const outcomes = await mapWithConcurrency(list.value, REINDEX_IO_CONCURRENCY, async (relPath) => {
+    const outcome = await stageOne(vaultRoot, relPath, config, prior.get(relPath));
+    prior.set(relPath, outcome);
+    return outcome;
+  });
   for (let i = 0; i < list.value.length; i++) {
     const relPath = list.value[i] ?? "";
     const one = outcomes[i];
     if (!one) continue;
-    if (one.kind === "skipped") {
+    if (one.kind === "unstable" || one.kind === "missing") return ok(null);
+    manifest[relPath] = one.version;
+    if (one.kind !== "staged") {
       skipped.push({ path: relPath, reason: one.reason });
       continue;
     }
@@ -508,7 +541,7 @@ async function stageDocuments(
     if (one.invalidReason) invalidFrontmatter.push({ path: relPath, reason: one.invalidReason });
   }
 
-  return ok({ staged, skipped, invalidFrontmatter });
+  return ok({ manifest, staged, skipped, invalidFrontmatter });
 }
 
 // Inserts the chunk rows in a single transaction. Embeddings are persisted by
@@ -546,11 +579,38 @@ export async function reindexVault(
   vaultRoot: string,
   opts: ReindexOptions = {},
 ): Promise<Result<ReindexResult, Error>> {
-  const config = loadConfig(vaultRoot);
-  if (!config.ok) return config;
-  const staging = await stageDocuments(vaultRoot, config.value);
+  // Retry only changed inputs. Recheck all versions and the path set, but
+  // reuse parsed documents for this config and already committed embeddings.
+  // A permanently busy vault must not publish stale rows or retry forever.
+  const prior = new Map<string, StageOutcome>();
+  let lastConfig: DaftariConfig | undefined;
+  let banked = 0;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const config = loadConfig(vaultRoot);
+    if (!config.ok) return config;
+    if (lastConfig !== config.value) prior.clear();
+    lastConfig = config.value;
+    const pass = await rebuildPass(vaultRoot, opts, config.value, prior);
+    if ("retry" in pass) {
+      banked += pass.retry;
+      continue;
+    }
+    if (pass.ok) pass.value.embeddedCount += banked;
+    return pass;
+  }
+  return err(new Error("vault kept changing during reindex; retry when writes settle"));
+}
+
+async function rebuildPass(
+  vaultRoot: string,
+  opts: ReindexOptions,
+  config: DaftariConfig,
+  prior: Map<string, StageOutcome>,
+): Promise<Result<ReindexResult> | { retry: number }> {
+  const staging = await stageDocuments(vaultRoot, config, prior);
   if (!staging.ok) return staging;
-  const { staged, skipped, invalidFrontmatter } = staging.value;
+  if (!staging.value) return { retry: 0 };
+  const { manifest, staged, skipped, invalidFrontmatter } = staging.value;
 
   // Open the index first so we can ask the embeddings cache which (hash,
   // model) pairs already exist before deciding what to embed. Pass the
@@ -607,12 +667,7 @@ export async function reindexVault(
       for (let start = 0; start < missHashes.length; start += batchSize) {
         const sliceHashes = missHashes.slice(start, start + batchSize);
         const sliceTexts = missTexts.slice(start, start + batchSize);
-        const embedResult = await embed(
-          sliceTexts,
-          opts.onProgress
-            ? (done, _total) => opts.onProgress?.(committedEmbeds + done, missHashes.length)
-            : undefined,
-        );
+        const embedResult = await embedForIndex(provider, sliceHashes, sliceTexts);
         if (!embedResult.ok) {
           // Model unavailable (or died mid-build). Batches already committed
           // stay in the cache — the next build resumes past them. Documents
@@ -631,6 +686,7 @@ export async function reindexVault(
         });
         writeEmbeds();
         committedEmbeds += sliceHashes.length;
+        opts.onProgress?.(committedEmbeds, missHashes.length);
       }
     } else if (totalChunks === 0) {
       // No chunks at all (empty vault). Treat as vectorEnabled=true by
@@ -642,39 +698,54 @@ export async function reindexVault(
       vectorEnabled = true;
     }
 
-    const chunkCount = writeChunkRows(db, staged);
-    const orphansRemoved = gcOrphanedEmbeddings(db);
-
-    if (!opts.skipVaultState) {
-      // Rebuild the staged-actions index from its canonical jsonl. Like every
-      // table here it is a derived cache of an on-disk source of truth; this
-      // keeps it in sync after a cold start or a manual index wipe. Best-effort:
-      // the staging queue lives in the jsonl, so a rebuild miss never loses data.
-      rebuildStagedActionsIndex(db, vaultRoot);
-
-      // Same posture for the derives_from edge store: the jsonl is canonical;
-      // this table is the loop's concurrent-read surface (spec §11.3).
-      rebuildEdgesIndex(db, vaultRoot);
+    const governanceWarning = await missingGovernanceJournalsWarning(vaultRoot);
+    // Check the path set as well as each staged version. Another publisher
+    // can also change a row we already checked while the scan is in flight.
+    // Never substitute the later observation for the version we parsed.
+    const before = getMeta(db, MANIFEST_META_KEY);
+    const current = await buildManifest(vaultRoot, undefined, opts.mountVersions);
+    if (
+      !current ||
+      !manifestsMatch(manifest, current) ||
+      before !== getMeta(db, MANIFEST_META_KEY) ||
+      !sameIndexInputs(vaultRoot, config) ||
+      provider !== getProvider()
+    ) {
+      return { retry: committedEmbeds };
     }
 
-    // Rebuild the sqlite-vec mirror from the durable `embeddings` cache.
-    // The cache is per-(model, content_hash) and is the source of truth;
-    // the mirror is a SQL-queryable index of it. We rebuild rather than
-    // diff because (a) it's small (one row per active-model chunk) and
-    // (b) a vec-table rebuild on provider switch lands here with an empty
-    // table, so we need a full repopulation anyway.
-    rebuildEmbeddingsVec(db, provider.id);
+    const { chunkCount, orphansRemoved } = db.transaction(() => {
+      const chunkCount = writeChunkRows(db, staged);
+      const orphansRemoved = gcOrphanedEmbeddings(db);
 
-    setMeta(db, "indexed_at", indexedAt);
-    setMeta(db, "vector_enabled", String(vectorEnabled));
-    setMeta(db, "embedding_dim", String(provider.dim));
-    setMeta(db, "embedding_model", provider.id);
-    setMeta(db, INDEXED_FIELDS_META_KEY, indexedFieldsFingerprint(config.value.indexedFields));
-    // Persist a freshness manifest so the next startup can skip this whole
-    // pass when nothing on disk has changed.
-    const manifest = await buildManifest(vaultRoot);
-    if (manifest) writeManifest(db, manifest);
-    const governanceWarning = await missingGovernanceJournalsWarning(vaultRoot);
+      if (!opts.skipVaultState) {
+        // Rebuild the staged-actions index from its canonical jsonl. Like every
+        // table here it is a derived cache of an on-disk source of truth; this
+        // keeps it in sync after a cold start or a manual index wipe. Best-effort:
+        // the staging queue lives in the jsonl, so a rebuild miss never loses data.
+        rebuildStagedActionsIndex(db, vaultRoot);
+
+        // Same posture for the derives_from edge store: the jsonl is canonical;
+        // this table is the loop's concurrent-read surface (spec §11.3).
+        rebuildEdgesIndex(db, vaultRoot);
+      }
+
+      // Rebuild the sqlite-vec mirror from the durable `embeddings` cache.
+      // The cache is per-(model, content_hash) and is the source of truth;
+      // the mirror is a SQL-queryable index of it. We rebuild rather than
+      // diff because (a) it's small (one row per active-model chunk) and
+      // (b) a vec-table rebuild on provider switch lands here with an empty
+      // table, so we need a full repopulation anyway.
+      rebuildEmbeddingsVec(db, provider.id);
+
+      setMeta(db, "indexed_at", indexedAt);
+      setMeta(db, "vector_enabled", String(vectorEnabled));
+      setMeta(db, "embedding_dim", String(provider.dim));
+      setMeta(db, "embedding_model", provider.id);
+      setMeta(db, INDEXED_FIELDS_META_KEY, indexedFieldsFingerprint(config.indexedFields));
+      writeManifest(db, manifest);
+      return { chunkCount, orphansRemoved };
+    })();
     return ok({
       documentCount: staged.length,
       chunkCount,
@@ -707,6 +778,12 @@ export interface IndexDocumentResult {
   invalidFrontmatter: string | null;
 }
 
+// A watcher can overtake a slow tool write before its self-write marker is
+// set. Only the latest pass may publish. Each earlier caller keeps a link to
+// its successor's outcome, even if that pass has already left the map.
+type Generation = { successor?: Promise<Result<IndexDocumentResult>> };
+const generations = new Map<string, Generation>();
+
 // Incrementally updates the index for a single document after a write.
 //
 // If the index has never been built it falls back to a full reindex, so the
@@ -714,10 +791,39 @@ export interface IndexDocumentResult {
 // one-document one. Otherwise it re-stages just `relPath`, hashes its chunks,
 // embeds only those whose (hash, model) pair is not already in the embeddings
 // cache, evicts the document's stale chunk rows, and re-inserts.
-export async function indexDocument(
+export function indexDocument(
   vaultRoot: string,
   relPath: string,
 ): Promise<Result<IndexDocumentResult, Error>> {
+  const key = resolve(vaultRoot, relPath);
+  const previous = generations.get(key);
+  const ticket: Generation = {};
+  generations.set(key, ticket);
+  const current = () => generations.get(key) === ticket;
+
+  const completion = publish();
+  if (previous) previous.successor = completion;
+  return completion;
+
+  async function publish(): Promise<Result<IndexDocumentResult>> {
+    try {
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const result = await indexPass(vaultRoot, relPath, current);
+        if (ticket.successor) return ticket.successor;
+        if (result) return result;
+      }
+      return err(new Error("file kept changing during indexing"));
+    } finally {
+      if (current()) generations.delete(key);
+    }
+  }
+}
+
+async function indexPass(
+  vaultRoot: string,
+  relPath: string,
+  current: () => boolean,
+): Promise<Result<IndexDocumentResult> | null> {
   const config = loadConfig(vaultRoot);
   if (!config.ok) return config;
   // Open the index once and keep this handle for both the empty-check and the
@@ -742,7 +848,7 @@ export async function indexDocument(
   }
 
   if (
-    documentCount(db) > 0 &&
+    documentCount(db) === 0 ||
     getMeta(db, INDEXED_FIELDS_META_KEY) !== indexedFieldsFingerprint(config.value.indexedFields)
   ) {
     db.close();
@@ -756,29 +862,25 @@ export async function indexDocument(
     });
   }
 
-  if (documentCount(db) === 0) {
-    db.close();
-    const full = await reindexVault(vaultRoot);
-    if (!full.ok) return full;
-    return ok({
-      chunkCount: full.value.chunkCount,
-      vectorEnabled: full.value.vectorEnabled,
-      invalidFrontmatter:
-        full.value.invalidFrontmatter.find((f) => f.path === relPath)?.reason ?? null,
-    });
-  }
-
+  const provider = getProvider();
   const outcome = await stageOne(vaultRoot, relPath, config.value);
   if (outcome.kind !== "staged") {
-    db.close();
-    return err(new Error(`cannot index document: ${relPath} (${outcome.reason})`));
+    try {
+      if (!current() || outcome.kind === "unstable") return null;
+      if (outcome.kind === "missing") {
+        evictDocument(db, relPath);
+        return ok({ chunkCount: 0, vectorEnabled: true, invalidFrontmatter: null });
+      }
+      return err(new Error(`cannot index document: ${relPath} (${outcome.reason})`));
+    } finally {
+      db.close();
+    }
   }
   const { doc, sources, fields, amends, chunks, hashes } = outcome.staged;
 
   const createdAt = new Date().toISOString();
 
   try {
-    const provider = getProvider();
     const cached = existingEmbeddingHashes(db, provider.id, hashes);
     const missTextByHash = new Map<string, string>();
     for (let i = 0; i < hashes.length; i++) {
@@ -793,7 +895,7 @@ export async function indexDocument(
     let vectorEnabled = true;
     const newlyEmbedded: Array<{ hash: string; vec: Float32Array }> = [];
     if (missTexts.length > 0) {
-      const embedResult = await embed(missTexts);
+      const embedResult = await embedForIndex(provider, missHashes, missTexts);
       if (embedResult.ok) {
         const writeEmbeds = db.transaction(() => {
           for (let i = 0; i < missHashes.length; i++) {
@@ -809,6 +911,17 @@ export async function indexDocument(
         vectorEnabled = false;
       }
     }
+
+    // Stale work may populate the content cache but cannot publish a doc.
+    if (!current()) return null;
+    const check = await readSnapshot(vaultRoot, relPath);
+    if (
+      !current() ||
+      check.version !== outcome.version ||
+      !sameIndexInputs(vaultRoot, config.value) ||
+      provider !== getProvider()
+    )
+      return null;
 
     // Refresh this doc's OUTGOING links against the indexed path universe.
     // Inbound edges to it update as their sources are re-indexed — a doc
@@ -875,26 +988,9 @@ export async function indexDocument(
         const vec = freshVecs.get(hash) ?? readCachedVector(db, hash, provider.id);
         if (vec) insertEmbeddingVec(db, hash, provider.id, doc.collection, vec);
       }
+      patchManifest(db, doc.path, outcome.version);
     });
     write();
-    // Keep the freshness manifest in sync with this single write so the next
-    // startup still sees a current index. Stat the file we just indexed and
-    // patch only its entry — re-statting the whole vault would defeat the
-    // point of the incremental path.
-    const stored = readManifest(db);
-    if (stored) {
-      const resolved = resolveVaultPath(vaultRoot, relPath);
-      if (resolved.ok) {
-        try {
-          const st = await stat(resolved.value.absPath);
-          stored[relPath] = st.mtimeMs;
-          writeManifest(db, stored);
-        } catch {
-          // ignore — manifest just stays stale for this entry; worst case is
-          // one extra reindex on next startup.
-        }
-      }
-    }
     return ok({
       chunkCount: chunks.length,
       vectorEnabled,
