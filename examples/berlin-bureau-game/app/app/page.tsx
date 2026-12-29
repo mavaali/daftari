@@ -7,7 +7,7 @@ type Msg = { role: "user" | "assistant"; content: string };
 // Where a visitor asks the operator for an invitation code.
 const INVITE_URL =
   process.env.NEXT_PUBLIC_INVITE_URL ||
-  "https://github.com/mavaali/daftari/issues/new?title=Berlin+Bureau+invitation";
+  "https://github.com/mavaali/daftari/issues/new?title=Berlin+Bureau+invitation&body=I%27d+like+an+invitation+code+for+The+Hollow+King.%0A%0AHow+I+found+Daftari%3A%0A%0AWhere+to+send+the+code+privately%3A";
 
 export default function Page() {
   const [messages, setMessages] = useState<Msg[]>([]);

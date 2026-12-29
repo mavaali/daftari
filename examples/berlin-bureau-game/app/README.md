@@ -75,6 +75,10 @@ models have not been tested as game masters for this case.
 4. **Know the kill switch.** Set `GM_DISABLED=1` in the host's environment to
    close the game at once.
 
+The default "Ask for a code" link opens a new issue on the daftari repository.
+Issues are public. Send the code privately, not as a reply on the issue: a
+code posted there can be used by anyone who reads it.
+
 An invitation code is a shared secret sent by the browser. Anyone a player
 gives it to can play on it, and it draws on that code's daily limit.
 
