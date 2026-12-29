@@ -60,26 +60,64 @@ export function isDisabled(env: Env): boolean {
   return env.GM_DISABLED === "1" || env.GM_DISABLED === "true";
 }
 
-/** The caller's address as the host's proxy reports it. */
+export type Msg = { role: "user" | "assistant"; content: string };
+
+/**
+ * The caller's address, for rate limiting.
+ *
+ * Assumes the app runs behind a proxy that sets these headers itself. A caller
+ * can put anything in the left of `x-forwarded-for`, so that entry is never
+ * used: it would hand out a fresh counter per request. Order of trust:
+ * `x-vercel-forwarded-for` (set by Vercel, not forwardable by callers), then
+ * `x-real-ip`, then the right-most `x-forwarded-for` entry, which is the one
+ * the nearest proxy appended. With no proxy in front, every caller shares the
+ * "unknown" counter.
+ */
 export function clientAddress(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || headers.get("x-real-ip") || "unknown";
+  const first = (name: string) => headers.get(name)?.split(",")[0]?.trim();
+  const last = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return first("x-vercel-forwarded-for") || first("x-real-ip") || last || "unknown";
 }
 
 /**
- * True when a browser sent the request from this site's own pages. Requests
- * with no Origin header (curl, server-to-server) are refused: the game has no
- * other legitimate caller.
+ * True when the request says it came from this site's own pages.
+ *
+ * This is a filter for browsers, not an abuse control: it stops another site's
+ * page from spending the operator's key through a visitor's browser, because a
+ * browser sets Origin itself. A script can send any Origin and Host it likes.
+ * Requests with no Origin (curl, server-to-server) are refused.
  */
 export function sameOrigin(headers: Headers): boolean {
   const origin = headers.get("origin");
-  const host = headers.get("x-forwarded-host") ?? headers.get("host");
-  if (!origin || !host) return false;
+  if (!origin) return false;
+  let host: string;
   try {
-    return new URL(origin).host === host;
+    host = new URL(origin).host;
   } catch {
     return false;
   }
+  // Behind several proxies x-forwarded-host can be a list; the first entry is
+  // the host the browser asked for.
+  const forwarded = headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  return host === forwarded || host === headers.get("host");
+}
+
+/**
+ * The chat history from a parsed request body, or null when the body is not
+ * `{ messages: [{ role, content }] }` ending in a user message.
+ */
+export function readHistory(body: unknown): Msg[] | null {
+  if (typeof body !== "object" || body === null) return null;
+  const messages = (body as { messages?: unknown }).messages;
+  if (!Array.isArray(messages)) return null;
+  const history: Msg[] = [];
+  for (const m of messages) {
+    if (typeof m !== "object" || m === null) return null;
+    const { role, content } = m as { role?: unknown; content?: unknown };
+    if ((role !== "user" && role !== "assistant") || typeof content !== "string") return null;
+    history.push({ role, content });
+  }
+  return history.at(-1)?.role === "user" ? history : null;
 }
 
 /** Count one request from `address` at time `now` and say whether to serve it. */
@@ -98,7 +136,11 @@ export function admit(address: string, now: number, limits: Limits): Verdict {
     inDay: prior?.day === day ? prior.inDay : 0,
   };
   if (count.inDay >= limits.perDay) {
-    return { ok: false, status: 429, message: "You've reached today's limit for this case. Come back tomorrow." };
+    return {
+      ok: false,
+      status: 429,
+      message: "You've reached today's limit for this case. Come back tomorrow.",
+    };
   }
   if (count.inMinute >= limits.perMinute) {
     return { ok: false, status: 429, message: "Slow down, analyst. Try again in a minute." };
@@ -107,12 +149,15 @@ export function admit(address: string, now: number, limits: Limits): Verdict {
   count.inMinute += 1;
   count.inDay += 1;
   total.count += 1;
-  if (!prior && seen.size >= MAX_TRACKED) prune(day);
+  // Delete before set so the Map's order is least recently seen first.
+  if (prior) seen.delete(address);
+  else if (seen.size >= MAX_TRACKED) prune(day);
   seen.set(address, count);
   return { ok: true };
 }
 
-// Drop addresses not seen today; if the map is still full, drop the oldest.
+// Drop addresses not seen today; if the map is still full, drop the least
+// recently seen, so a flood of new addresses cannot evict an active one first.
 function prune(day: number): void {
   for (const [address, count] of seen) if (count.day !== day) seen.delete(address);
   for (const address of seen.keys()) {

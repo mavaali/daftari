@@ -1,4 +1,12 @@
-import { CLOSED, admit, clientAddress, isDisabled, readLimits, sameOrigin } from "@/lib/guard";
+import {
+  admit,
+  CLOSED,
+  clientAddress,
+  isDisabled,
+  readHistory,
+  readLimits,
+  sameOrigin,
+} from "@/lib/guard";
 import { buildSystemPrompt } from "@/lib/system-prompt";
 
 export const runtime = "nodejs";
@@ -7,7 +15,7 @@ export const maxDuration = 60;
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4.6";
 
-type Msg = { role: "user" | "assistant"; content: string };
+const DROPPED = "The line to the Bureau dropped. Try again.";
 
 const refuse = (status: number, message: string) =>
   new Response(message, { status, headers: { "Cache-Control": "no-store" } });
@@ -26,51 +34,62 @@ export async function POST(req: Request) {
     return refuse(413, "That message is too long.");
   }
 
-  let body: { messages?: Msg[] };
+  let body: unknown;
   try {
     const raw = await req.text();
-    if (raw.length > limits.maxBodyBytes) return refuse(413, "That message is too long.");
+    if (Buffer.byteLength(raw) > limits.maxBodyBytes)
+      return refuse(413, "That message is too long.");
     body = JSON.parse(raw);
   } catch {
     return refuse(400, "Bad request");
   }
-  const history = (body.messages ?? []).filter(
-    (m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string",
-  );
-  if (history.length === 0 || history[history.length - 1].role !== "user") return refuse(400, "Bad request");
+  const history = readHistory(body);
+  if (!history) return refuse(400, "Bad request");
   if (history.length > limits.maxTurns) {
-    return refuse(409, "This case has run long. Start a new game to keep playing.");
+    return refuse(409, "This case has run long. Reload the page to start a new game.");
   }
   const verdict = admit(clientAddress(req.headers), Date.now(), limits);
   if (!verdict.ok) return refuse(verdict.status, verdict.message);
 
   // Guard against abuse: cap history length and per-message size.
-  const trimmed = history.slice(-40).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+  const trimmed = history
+    .slice(-40)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
 
-  const upstream = await fetch(OPENROUTER_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "X-Title": "Berlin Bureau - The Hollow King",
-    },
-    body: JSON.stringify({
-      model: DEFAULT_MODEL,
-      stream: true,
-      temperature: 0.6,
-      max_tokens: 1600,
-      messages: [{ role: "system", content: buildSystemPrompt() }, ...trimmed],
-    }),
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(OPENROUTER_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "X-Title": "Berlin Bureau - The Hollow King",
+      },
+      body: JSON.stringify({
+        model: DEFAULT_MODEL,
+        stream: true,
+        temperature: 0.6,
+        max_tokens: 1600,
+        messages: [{ role: "system", content: buildSystemPrompt() }, ...trimmed],
+      }),
+    });
+  } catch (error) {
+    // DNS, TLS or connection failure: no HTTP status to report.
+    console.error(`GM upstream unreachable: ${String(error)}`);
+    return refuse(502, DROPPED);
+  }
 
   if (!upstream.ok || !upstream.body) {
     // Log the provider's reply for the operator; never send it to the player.
     const text = await upstream.text().catch(() => "");
     console.error(`GM upstream error (${upstream.status}): ${text.slice(0, 500)}`);
-    // 402 and 403 are how OpenRouter reports an exhausted or capped key.
-    if (upstream.status === 402 || upstream.status === 403) return refuse(503, CLOSED);
+    // Out of credit is 402. A key at its own spend limit answers 403 with
+    // "limit exceeded"; any other 403 (moderation, bad model, bad key) is a
+    // fault for the operator to read in the log, not a closed game.
+    const capped = upstream.status === 403 && /limit exceeded/i.test(text);
+    if (upstream.status === 402 || capped) return refuse(503, CLOSED);
     if (upstream.status === 429) return refuse(503, "The line is busy. Try again in a minute.");
-    return refuse(502, "The line to the Bureau dropped. Try again.");
+    return refuse(502, DROPPED);
   }
 
   // Re-stream OpenRouter SSE as a plain-text token stream to the client.

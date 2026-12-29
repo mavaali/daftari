@@ -46,20 +46,25 @@ case vault is sent with each one. Do these in order.
 1. **Set a credit limit on the OpenRouter key.** Use a key made only for this
    app. This limit is the only hard cap on spend. When it is reached, players
    see "The Bureau is closed for the day" and nothing more is charged.
-2. **Leave the request limits on.** The route refuses requests that do not come
-   from the game's own pages, limits each address per minute and per day,
-   limits the instance per day, and ends a game after a fixed number of
-   messages. The defaults and their variables are in `.env.example`.
+2. **Leave the request limits on.** The route limits each address per minute
+   and per day, limits the instance per day, and ends a game after a fixed
+   number of messages. The defaults and their variables are in `.env.example`.
+   It also turns away browsers on other sites, by checking the Origin header.
+   That check does nothing against a script, which can send any header.
 3. **Know the kill switch.** Set `GM_DISABLED=1` in the host's environment to
    close the game at once.
 
 The request limits are counted in each server instance's memory. A serverless
 host runs several instances and restarts them, so a determined caller can
-exceed them. They are there to slow abuse down, not to bound the bill. For
+exceed them. They are there to slow abuse down, not to bound the bill. The
+per-address limits also assume the host's proxy reports the caller's address
+(`x-vercel-forwarded-for` or `x-real-ip`); without one, every caller shares a
+single counter. For
 limits that hold across instances, put the host's firewall or a shared store
 in front of the route.
 
-Provider errors are logged on the server and never shown to the player.
+Provider errors, including a failure to reach the provider at all, are logged
+on the server and never shown to the player.
 
 ## Caveat
 
