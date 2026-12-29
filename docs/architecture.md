@@ -860,8 +860,8 @@ human `approve`s or `reject`s one pending action. On approve it dispatches to th
 matching write tool, which auto-commits — `promote` → `vault_promote`,
 `deprecate` → `vault_deprecate`, `supersede` → `vault_supersede`,
 `unsupersede` → `vault_unsupersede`, `confidence-up` → `vault_set_confidence`, `merge` → `vault_merge` (the §11.4
-write tools). A dispatch failure, including a malformed proposed diff, leaves the
-action pending so it can be retried. (The legacy `ratified-pending-tool` status,
+write tools). A refusal before writing, including a malformed proposed diff, leaves
+the action pending for retry. (The legacy `ratified-pending-tool` status,
 from before §11.4 wired up the last three tools, is no longer produced.)
 
 Storage mirrors the rest of Daftari: an append-only canonical log at
@@ -892,22 +892,24 @@ vault, and is never SIGTERMed by a stdio start. `--propose` takes the lock
 before extraction, so a busy vault costs no LLM calls.
 
 **Interrupted approvals.** An approve appends an `applying` record before it
-dispatches and its terminal `ratified` record after. A dispatch that fails, a
-shadow-mode dispatch, and a stale write each append a record that returns the
-action to `pending`, so a retry works as before. If the process dies between
-the write and the terminal record, the action stays `applying`. That status
+dispatches and its terminal `ratified` record after. A refusal before writing,
+including a stale write, or a shadow-mode dispatch returns the action to
+`pending`. If Git fails after the files are written or the process dies before
+the terminal record, the action stays `applying`. That status
 means "the write may or may not have landed": approve refuses it (it could
 apply twice), reject refuses it (it could stand over a landed write), the
 expiry sweep leaves it alone, and `vault_lint` lists it first with
-`interrupted: true`. A human inspects the target (`vault_read`,
-`vault_provenance`, `git log`) and calls `vault_ratify` with
+`interrupted: true`. A human inspects the target and any merge sources
+with `vault_read`, `vault_provenance`, `git diff HEAD` and `git log`, then calls
+`vault_ratify` with
 `resolve_interrupted: "landed"` — recorded as ratified, nothing re-applied — or
 `"not-landed"`, which returns it to `pending` to approve or reject again.
-"Landed" is checked, not taken on faith. The target must be on disk, and for an
-action that carries the content it writes (`write`, `merge`) its body must
-match the proposed body; otherwise the resolution is refused and points at
-`"not-landed"`. A crash can also fall between the write and its git commit,
-leaving the file on disk but uncommitted; "landed" then commits every path the
+For `"landed"`, the target must exist and its body must match the proposal
+for `write` and `merge`. For a merge, the resolver needs write access to
+all involved files. Each source other than the target must still be
+`superseded` and point to the target. Check for unrelated edits within those
+files before resolving because the checks cover only the links and proposed
+body. If Git failed, fix the Git problem first. Recovery commits every path the
 action writes that differs from `HEAD` (pathspec-scoped, so nothing else is
 swept in), authored as the approver whose write it was, under a `vault_ratify:`
 subject naming the action, before recording the decision. Vaults with

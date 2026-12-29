@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,8 @@ import {
   stageAction,
 } from "../../src/curation/staged-actions.js";
 import { listTensions } from "../../src/curation/tension.js";
+import { LOCAL_MINILM_DIM } from "../../src/search/providers/local-minilm.js";
+import { getDocument, openIndexDb } from "../../src/storage/index-db.js";
 import { vaultRead } from "../../src/tools/read.js";
 import type { RepinPlan } from "../../src/tools/repin.js";
 import { computeRepin } from "../../src/tools/repin.js";
@@ -21,7 +23,13 @@ import {
 } from "../../src/tools/staged-actions.js";
 import { vaultWrite } from "../../src/tools/write.js";
 import { clearConfigCache, configPath } from "../../src/utils/config.js";
-import { commit, ensureGitRepo, hashObjectFile } from "../../src/utils/git.js";
+import {
+  commit,
+  ensureGitRepo,
+  hashObjectFile,
+  log,
+  statusPorcelain,
+} from "../../src/utils/git.js";
 import { cleanupVault, makeTempVault } from "../helpers/temp-vault.js";
 
 // ---------------------------------------------------------------------------
@@ -344,12 +352,10 @@ describe("vault_ratify", () => {
     expect(action.ok && action.value?.status).toBe("ratified");
   }, 60_000);
 
-  it("approves a merge: dispatches vault_merge, supersedes both sources (§11.4)", async () => {
-    await seedDraft(vault, "pricing/a.md");
-    await seedDraft(vault, "pricing/b.md");
+  async function stageMerge(targetPath = "pricing/merged.md") {
     const staged = await stageAction(vault, {
       actionType: "merge",
-      targetPath: "pricing/merged.md",
+      targetPath,
       proposedBy: AGENT,
       rationale: "Two overlapping specs converged.",
       proposedDiff: {
@@ -357,10 +363,138 @@ describe("vault_ratify", () => {
         body: "# Merged\n\nCombined.\n",
       },
     });
-    if (!staged.ok) return;
+    if (!staged.ok) throw staged.error;
+    return staged.value.id;
+  }
+
+  it("keeps a merge pending if a source is missing before dispatch writes anything", async () => {
+    await seedDraft(vault, "pricing/a.md");
+    const id = await stageMerge();
+    const before = await log(vault);
+    const approve = () => vaultRatify(vault, { id, decision: "approve", principal: HUMAN });
+    expect(await approve()).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("document not found") },
+    });
+    expect(await getStagedActionById(vault, id)).toMatchObject({ value: { status: "pending" } });
+    expect(await log(vault)).toEqual(before);
+    expect(await statusPorcelain(vault, ["pricing/a.md", "pricing/merged.md"])).toEqual({
+      ok: true,
+      value: [],
+    });
+
+    await seedDraft(vault, "pricing/b.md");
+    expect(await approve()).toMatchObject({
+      ok: true,
+      value: { applied: true, commit: expect.any(String) },
+    });
+    expect(await getStagedActionById(vault, id)).toMatchObject({ value: { status: "ratified" } });
+  });
+
+  it.each(["pricing/merged.md", "pricing/a.md", "pricing/b.md"])(
+    "recovers a merge into %s after Git fails without replaying it",
+    async (target) => {
+      await seedDraft(vault, "pricing/a.md");
+      await seedDraft(vault, "pricing/b.md");
+      const id = await stageMerge(target);
+      const paths = [...new Set([target, "pricing/a.md", "pricing/b.md"])];
+      const decide = (decision: string) => vaultRatify(vault, { id, decision, principal: HUMAN });
+      const resolve = () =>
+        vaultRatify(vault, { id, resolve_interrupted: "landed", principal: "human:resolver" });
+      const before = await log(vault);
+      if (!before.ok) throw before.error;
+      const lock = join(vault, ".git/index.lock");
+      writeFileSync(lock, "", { flag: "wx" });
+      const failed = await decide("approve");
+      if (failed.ok) throw new Error("expected a blocked Git commit");
+      expect(failed.error.message).toMatch(/commit failed[\s\S]*resolve_interrupted/);
+      expect(await log(vault)).toEqual(before);
+      expect(await getStagedActionById(vault, id)).toMatchObject({ value: { status: "applying" } });
+      expect((await decide("approve")).ok).toBe(false);
+      expect((await decide("reject")).ok).toBe(false);
+      expect((await resolve()).ok).toBe(false);
+      unlinkSync(lock);
+
+      const db = openIndexDb(vault, LOCAL_MINILM_DIM);
+      if (!db.ok) throw db.error;
+      try {
+        expect(getDocument(db.value, target)?.content).toContain("Combined.");
+        for (const source of paths.slice(1)) {
+          expect(getDocument(db.value, source)).toMatchObject({
+            status: "superseded",
+            supersededBy: target,
+          });
+        }
+      } finally {
+        db.value.close();
+      }
+      const provenance = await readProvenanceLog(vault);
+      if (!provenance.ok) throw provenance.error;
+      const entries = provenance.value.filter((entry) => entry.tool === "vault_merge");
+      expect(entries.map((entry) => entry.file).sort()).toEqual([...paths].sort());
+      for (const entry of entries) expect(entry.reason).toContain("commit failed");
+
+      const settled = await resolve();
+      if (!settled.ok) throw settled.error;
+      expect(settled.value).toMatchObject({
+        applied: false,
+        resolved_interrupted: "landed",
+        commit: expect.any(String),
+      });
+      expect(await getStagedActionById(vault, id)).toMatchObject({ value: { status: "ratified" } });
+      expect((await resolve()).ok).toBe(false);
+      expect(await readProvenanceLog(vault)).toEqual(provenance);
+      expect(await statusPorcelain(vault, paths)).toEqual({ ok: true, value: [] });
+      const after = await log(vault);
+      if (!after.ok) throw after.error;
+      expect(after.value.slice(1)).toEqual(before.value);
+      expect(after.value[0]?.author).toBe(HUMAN);
+    },
+  );
+
+  it("refuses landed recovery when the target matches but a source no longer forwards to it", async () => {
+    await seedDraft(vault, "pricing/a.md");
+    await seedDraft(vault, "pricing/b.md");
+    const id = await stageMerge();
+    const source = join(vault, "pricing/b.md");
+    const draft = readFileSync(source);
+    const before = await log(vault);
+    const lock = join(vault, ".git/index.lock");
+    writeFileSync(lock, "", { flag: "wx" });
+    expect((await vaultRatify(vault, { id, decision: "approve", principal: HUMAN })).ok).toBe(
+      false,
+    );
+    unlinkSync(lock);
+
+    const args = { id, resolve_interrupted: "landed", principal: HUMAN };
+    const merged = readFileSync(source);
+    const limited = {
+      user: "reviewer",
+      roleName: "reviewer",
+      role: { read: ["pricing"], write: ["pricing"], promote: false, ratify: true },
+    };
+    writeFileSync(source, merged.toString().replace("collection: pricing", "collection: finance"));
+    expect(await vaultRatify(vault, args, limited)).toMatchObject({
+      ok: false,
+      error: { message: "access denied: cannot recover this merge" },
+    });
+    writeFileSync(source, draft);
+    expect((await vaultRatify(vault, args)).ok).toBe(false);
+    unlinkSync(source);
+    expect((await vaultRatify(vault, args)).ok).toBe(false);
+    expect(await log(vault)).toEqual(before);
+    expect(await getStagedActionById(vault, id)).toMatchObject({ value: { status: "applying" } });
+    writeFileSync(source, merged);
+    expect((await vaultRatify(vault, args)).ok).toBe(true);
+  });
+
+  it("approves a merge: dispatches vault_merge, supersedes both sources (§11.4)", async () => {
+    await seedDraft(vault, "pricing/a.md");
+    await seedDraft(vault, "pricing/b.md");
+    const id = await stageMerge();
 
     const result = await vaultRatify(vault, {
-      id: staged.value.id,
+      id,
       decision: "approve",
       principal: HUMAN,
     });
@@ -373,7 +507,7 @@ describe("vault_ratify", () => {
     const a = await vaultRead(vault, "pricing/a.md");
     expect(a.ok && a.value.frontmatter.status).toBe("superseded");
 
-    const action = await getStagedActionById(vault, staged.value.id);
+    const action = await getStagedActionById(vault, id);
     expect(action.ok && action.value?.status).toBe("ratified");
   }, 60_000);
 

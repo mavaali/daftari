@@ -690,11 +690,7 @@ async function performWrite(params: {
       }
 
       if (commitError) {
-        const failure = new Error(
-          `${params.relPath} was written and indexed but the git commit failed: ` +
-            commitError.message,
-        );
-        return err(Object.assign(failure, { [landedCommitFailure]: true }));
+        return err(uncommittedWrite(`${params.relPath} was written and indexed`, commitError));
       }
 
       return ok({
@@ -942,9 +938,15 @@ async function checkLeakGate(params: {
 // or retryOnStale silently stops retrying and the lost-update race returns.
 export const STALE_WRITE_PREFIX = "stale write:";
 
-// Only performWrite can attest that the file landed. Callers must finish
-// post-write bookkeeping and must not retry the mutation on this error.
+// Only the writer can attest that every file landed. Both performWrite and
+// vaultMerge mark Git failures after bookkeeping so ratification cannot
+// mistake them for a retryable refusal. Never classify by the error text.
 const landedCommitFailure = Symbol("landedCommitFailure");
+
+function uncommittedWrite(description: string, cause: Error): Error {
+  const failure = new Error(`${description} but the git commit failed: ${cause.message}`);
+  return Object.assign(failure, { [landedCommitFailure]: true });
+}
 
 export function isLandedCommitFailure(error: Error): boolean {
   return landedCommitFailure in error;
@@ -3487,9 +3489,9 @@ export async function vaultMerge(
 
     if (commitError) {
       return err(
-        new Error(
-          `vault_merge: ${writes.length} files were written and indexed but the git commit ` +
-            `failed: ${commitError.message}`,
+        uncommittedWrite(
+          `vault_merge: ${writes.length} files were written and indexed`,
+          commitError,
         ),
       );
     }

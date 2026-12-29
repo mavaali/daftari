@@ -87,8 +87,8 @@ export const DEFAULT_TTL_DAYS = 14;
 // supersede/merge/confidence-up write tools); it is no longer produced but is
 // kept here so a record written then still collapses to a known status.
 // `applying` (8i1l) is the in-flight marker an approve writes before it
-// dispatches: it ends in `ratified`, or back in `pending` when the dispatch
-// fails. Left behind by a crash, it means "the write may have landed" and is
+// dispatches. A refusal before writing restores `pending`. After a crash or
+// a failed commit it means "the write may have landed" and is
 // resolved by hand. A daftari that predates it reads it as a non-pending
 // status, so it neither re-applies nor expires the action either.
 export const STAGED_ACTION_STATUSES = [
