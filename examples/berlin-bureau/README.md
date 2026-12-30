@@ -51,7 +51,14 @@ a new folder. The folder contains the 18 Markdown files, the reader configuratio
 and one unresolved tension dated 15 April 1971. Keep the hidden `.daftari`
 folder with the documents. You can read them in any text editor.
 
-For a live investigation you'll need Node.js 20.9 or newer, npm and an MCP
+**Claude Desktop, no terminal.** Download the file ending in `.mcpb` from the
+[latest Daftari release](https://github.com/mavaali/daftari/releases/latest). It is about 180 MB. Open it with Claude
+Desktop and install it. In the form, set the vault path to the extracted
+`berlin-bureau` folder, the user to `analyst` and the role to `reader`. Leave
+the OpenAI key blank. The bundle supports Apple silicon Macs and 64-bit
+Windows. Then [ask for a briefing](#ask-for-a-briefing).
+
+For any other client you'll need Node.js 20.9 or newer, npm and an MCP
 client. [Generate your configuration](https://daftari.dev/berlin.html#download)
 or use one of these examples. Replace the absolute path with the folder
 that contains `field-reports/`. Keep this separate from your own vault.

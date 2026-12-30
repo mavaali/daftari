@@ -122,7 +122,7 @@
   ];
   const helios = [
     [0, "Create a practice vault", "index.html#quickstart"],
-    [15.3, "Configure your client", "index.html#configure"],
+    [15.3, "Configure your client", "docs/getting-started.html#2-connect-one-client"],
     [25.3, "Find the pricing note", "docs/getting-started.html#3-find-the-answer-and-the-gap"],
     [30.6, "Inspect the pricing note", "docs/getting-started.html#inspect-the-pricing-note"],
     [44.5, "Save your first draft", "docs/getting-started.html#4-save-a-draft"]

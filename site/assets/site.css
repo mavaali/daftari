@@ -175,6 +175,13 @@ time { font: .86rem var(--mono); color: var(--muted); }
 .setup p, .steps details, .steps pre { margin-bottom: 1rem; }
 .steps h3 { display: flex; align-items: baseline; gap: 1rem; margin-bottom: .8rem; }
 .steps > div + div { margin-top: 1.85rem; padding-top: 1.85rem; border-top: 1px solid var(--rule); }
+.more-steps { margin-top: 1.6rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+.more-steps > summary { font-weight: 600; color: var(--ink); min-height: 44px; display: flex; align-items: center; gap: .5rem; }
+.more-steps > summary::before { content: "+"; font: 500 1.3rem/1 var(--mono); color: var(--red); width: 1rem; }
+.more-steps[open] > summary::before { content: "\2212"; }
+.more-steps > div { margin-top: 1.4rem; }
+.more-steps > div + div { padding-top: 1.85rem; border-top: 1px solid var(--rule); }
+.also { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); font-weight: 600; }
 .setup label { display: block; font-weight: 600; font-size: 1rem; color: var(--ink); }
 input[type=text], input[type=search] { width: 100%; background: var(--white); border: 1px solid #858477; padding: .8rem 1rem; border-radius: .32rem; }
 #path { font: .96rem var(--mono); margin-block: .35rem; }
