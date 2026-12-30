@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.1] - 2026-12-30
+
+### Fixed
+
+- **Search no longer reports an outdated index as current.** A slow embedding could finish after a newer save, replace the newer entry and still leave the index marked fresh. Edits made while the first index was being built could also be missed. Daftari now starts watching before it scans, checks that each file is unchanged before saving its entry, and records the entry and its file version together. A late result can no longer bring back a deleted note or undo a newer rebuild. ([#704](https://github.com/mavaali/daftari/pull/704))
+- **A staged merge that fails partway stays marked as interrupted.** If a file write or the Git commit failed, the approval could return to `pending` with some files already changed, and approving it again could be refused or create a forwarding loop. The approval now stays `applying` unless every original file is intact. ([#702](https://github.com/mavaali/daftari/pull/702), [#705](https://github.com/mavaali/daftari/pull/705))
+
+### Changed
+
+- **Recovering an interrupted merge is verified.** Before the first write, a staged merge records hashes of the original and intended files. `vault_ratify` with `resolve_interrupted: "landed"` now requires every file to match the intended version, and `"not-landed"` requires every original to be restored. Neither overwrites files or replays the merge. See [recovering an interrupted merge](https://github.com/mavaali/daftari/blob/v3.21.1/docs/architecture.md).
+- If files keep changing through three rebuild attempts, `vault_reindex` and startup report an error and keep the last complete index. Run `vault_reindex` again once writes settle.
+- An index that is missing an unreadable file is no longer reported as up to date after a restart. Daftari warns at startup and reuses the partial index until the file changes or can be read.
+- Background indexing makes at most two embedding calls at a time, and searches do not wait behind them.
+
+### Upgrade notes
+
+- The index rebuilds once on the first start after upgrading. Cached embeddings are reused, so unchanged text is not embedded again. Moving a vault to another filesystem also triggers a rebuild.
+- Merges already interrupted before this version have no recorded hashes. They can still be resolved as `"landed"` after the existing body and forwarding checks. `"not-landed"` is refused for them, because Daftari cannot verify that the originals were restored. The [architecture guide](https://github.com/mavaali/daftari/blob/v3.21.1/docs/architecture.md) covers manual recovery.
+
 ## [3.21.0] - 2026-12-28
 
 ### Added
