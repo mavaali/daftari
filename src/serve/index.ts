@@ -63,6 +63,7 @@ import { type DaftariConfig, loadConfig } from "../utils/config.js";
 import { ensureVaultGitignore } from "../utils/vault-gitignore.js";
 import { renderBoardPage } from "../view/board-page.js";
 import { type AuthEvent, appendAuthEvent, tokenHint } from "./auth-log.js";
+import { challengeHeader, discoveryEndpoints, discoveryWarnings } from "./discovery.js";
 import {
   type Bucket,
   chargePenalty,
@@ -259,6 +260,17 @@ export function validateServeStartup(
         };
       }
     }
+    // Discovery: `audience` may be omitted only when `public_base_url` gives
+    // the resource URL to default it to. Without either, jwtVerify would run
+    // with no audience check at all — refuse rather than silently weaken.
+    if (oauth.audience === undefined && config.server.publicBaseUrl === undefined) {
+      return {
+        ok: false,
+        error:
+          "server.auth.oauth.audience is required unless server.public_base_url " +
+          "is set (the audience then defaults to the resource URL <public_base_url>/mcp)",
+      };
+    }
     for (const [subject, entry] of Object.entries(oauth.subjects)) {
       if (!(entry.role in config.roles)) {
         return {
@@ -333,8 +345,9 @@ export function matchToken(presented: string, tokens: ResolvedToken[]): Resolved
 function bearerFrom(req: IncomingMessage): string | null {
   const header = req.headers.authorization;
   if (typeof header !== "string") return null;
-  const m = /^Bearer\s+(.+)$/.exec(header);
-  return m ? (m[1] as string) : null;
+  const prefix = /^Bearer\s+/i.exec(header);
+  if (!prefix || prefix[0].length === header.length) return null;
+  return header.slice(prefix[0].length);
 }
 
 // Board-login cookie names (bead 7q9). The CSRF cookie is deliberately NOT
@@ -631,7 +644,7 @@ export interface StartHttpServerOptions {
   integrationRuntime?: IntegrationRuntime;
 }
 
-export function startHttpServer(
+export async function startHttpServer(
   vaultRoot: string,
   config: DaftariConfig,
   tokens: ResolvedToken[],
@@ -643,6 +656,19 @@ export function startHttpServer(
   const session = opts.session ?? null;
   const sessionAud = sessionAudience(vaultRoot);
   const authConfigured = tokens.length > 0 || oauth !== undefined || session !== null;
+  // OAuth discovery (RFC 9728 + RFC 6750): null unless oauth AND a public
+  // base URL are configured. Config-static, so the document is serialized
+  // once. The effective audience defaults to the resource URL; the startup
+  // gate guarantees one of the two exists; this guard covers the direct-call
+  // path (tests), where an undefined audience would otherwise make jwtVerify
+  // skip `aud` checking altogether.
+  const discovery = discoveryEndpoints(config.server);
+  const oauthAudience = oauth?.audience ?? discovery?.resource;
+  if (oauth !== undefined && oauthAudience === undefined) {
+    throw new Error("server.auth.oauth.audience is required unless server.public_base_url is set");
+  }
+  const discoveryBody = discovery === null ? null : JSON.stringify(discovery.document);
+  const mcpPaths = discovery?.mcpPaths ?? ["/mcp"];
 
   // The ops floor (multi-user item 6). Process-local in-memory state is
   // correct by construction: one serve process per vault is the invariant
@@ -699,20 +725,17 @@ export function startHttpServer(
   //   - anything else is 401. With no auth at all (startup gating
   //     guarantees loopback) every request runs as the deny-all guest.
   //
-  // `auditPath` is the route pathname threaded in by the caller so that
-  // board-route auth failures log the actual board path (e.g. "/api/board")
-  // rather than the hardcoded "/mcp". Defaults to the request's own URL path.
+  // The caller passes the matched pathname for auditing and MCP discovery.
   const authenticate = async (
     req: IncomingMessage,
     res: ServerResponse,
-    auditPath?: string,
+    pathname: string,
     // When set and the request is a browser (Accept: text/html) that fails
     // authentication with a 401 (missing/invalid credential — NOT a 403
     // unmapped-subject), redirect there instead of writing the JSON 401. Lets
     // GET /board send a browser to the login page (bead 7q9, U6).
     htmlRedirectTo?: string,
   ): Promise<AccessContext | null> => {
-    const effectiveAuditPath = auditPath ?? new URL(req.url ?? "/", "http://localhost").pathname;
     if (!authConfigured) {
       return resolveAccess(config, "guest", GUEST_ROLE);
     }
@@ -727,7 +750,7 @@ export function startHttpServer(
           jwks ??= createRemoteJWKSet(new URL(oauth.jwksUri));
           const verified = await jwtVerify(presented, jwks, {
             issuer: oauth.issuer,
-            audience: oauth.audience,
+            audience: oauthAudience,
           });
           const subject = verified.payload.sub;
           // Own-property lookup only: `subjects` is a plain object, and a
@@ -746,7 +769,7 @@ export function startHttpServer(
               ...(subject !== undefined ? { subject } : {}),
               remote: remoteOf(req),
               method: req.method ?? "",
-              path: effectiveAuditPath,
+              path: pathname,
             });
             writeJson(res, 403, {
               error: "forbidden",
@@ -768,9 +791,11 @@ export function startHttpServer(
     // the 401 below (an invalid cookie is never a guest downgrade). The double-submit CSRF check is NOT
     // done here — authentication and CSRF are separate concerns; the board
     // route layer enforces CSRF on cookie-authed state-changing requests.
+    let hasCredential = req.headers.authorization !== undefined;
     if (session !== null) {
       const cookie = cookiesFrom(req).get(SESSION_COOKIE);
       if (cookie !== undefined) {
+        hasCredential = true;
         const verified = verifySession(
           cookie,
           session.key,
@@ -788,21 +813,33 @@ export function startHttpServer(
         }
       }
     }
-    chargePenalty(penaltyBox, remoteOf(req), Date.now());
+    // A bare MCP request starts OAuth discovery. Charging its 401 can block
+    // the authenticated retry at burst 1. Even malformed credentials count.
+    if (hasCredential || !discovery?.mcpPaths.includes(pathname)) {
+      chargePenalty(penaltyBox, remoteOf(req), Date.now());
+    }
     audit({
       outcome: "deny-401",
       // 8 hex of sha256(presented) — correlates repeated bad tokens, useless
       // for reconstruction; successful bearers are never hashed in.
-      ...(bearerFrom(req) !== null ? { token_hint: tokenHint(bearerFrom(req) as string) } : {}),
+      ...(presented !== null ? { token_hint: tokenHint(presented) } : {}),
       remote: remoteOf(req),
       method: req.method ?? "",
-      path: effectiveAuditPath,
+      path: pathname,
     });
     if (htmlRedirectTo !== undefined && acceptsHtml(req)) {
       // Browser hitting a protected page with no session → send it to login
       // (penalty + audit already charged above, same as the JSON 401).
       writeRedirect(res, htmlRedirectTo, []);
       return null;
+    }
+    // The RFC 6750 challenge rides EVERY Bearer 401 this function writes
+    // (/mcp, the board API, integration authorize) — one writer, one
+    // invariant — but only when there is something to discover. The 403
+    // above stays header-less on purpose: no re-auth fixes an absent
+    // subjects entry, and advertising insufficient_scope invites a loop.
+    if (discovery !== null) {
+      res.setHeader("WWW-Authenticate", challengeHeader(discovery.metadataUrl, presented !== null));
     }
     writeJson(res, 401, {
       error: "unauthorized",
@@ -868,6 +905,29 @@ export function startHttpServer(
     }
 
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+
+    // OAuth discovery document — pre-auth by definition, and deliberately
+    // outside every ops-floor gate. Even a client throttled for a bad token
+    // can fetch the metadata. This public, precomputed response needs no
+    // principal or vault work. Only the preceding 401 is audited.
+    if (
+      discovery !== null &&
+      discoveryBody !== null &&
+      discovery.wellKnownPaths.includes(url.pathname)
+    ) {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        res.setHeader("Allow", "GET, HEAD");
+        writeJson(res, 405, { error: "method_not_allowed" });
+        return;
+      }
+      res.writeHead(200, {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+        "content-length": Buffer.byteLength(discoveryBody),
+      });
+      res.end(req.method === "HEAD" ? undefined : discoveryBody);
+      return;
+    }
 
     if (opts.integrationRuntime !== undefined) {
       const handled = await opts.integrationRuntime.handle(req, res, url, {
@@ -1315,7 +1375,10 @@ export function startHttpServer(
       return;
     }
 
-    if (url.pathname !== "/mcp") {
+    // Bare `/mcp` always; plus `<prefix>/mcp` when public_base_url carries a
+    // path prefix that the proxy preserves on the wire — the URL discovery
+    // publishes as `resource` must reach this handler, not a 404.
+    if (!mcpPaths.includes(url.pathname)) {
       writeJson(res, 404, { error: "not_found" });
       return;
     }
@@ -1329,7 +1392,7 @@ export function startHttpServer(
     const penalty = penaltyAllows(penaltyBox, remote, Date.now());
     if (!penalty.allowed) {
       res.setHeader("Retry-After", String(penalty.retryAfterSeconds));
-      audit({ outcome: "rate-limited", remote, method: req.method ?? "", path: "/mcp" });
+      audit({ outcome: "rate-limited", remote, method: req.method ?? "", path: url.pathname });
       writeJson(res, 429, {
         error: "rate_limited",
         message: "too many failed authentication attempts",
@@ -1337,7 +1400,9 @@ export function startHttpServer(
       return;
     }
 
-    const access = await authenticate(req, res, "/mcp");
+    // The real pathname (bare or prefixed MCP route) so audit lines say
+    // which one the request used.
+    const access = await authenticate(req, res, url.pathname);
     if (access === null) return;
 
     // Layer B — the per-principal bucket, keyed on the VERIFIED identity.
@@ -1354,7 +1419,7 @@ export function startHttpServer(
         principal: access.user,
         remote,
         method: req.method ?? "",
-        path: "/mcp",
+        path: url.pathname,
       });
       writeJson(res, 429, { error: "rate_limited", message: "per-principal rate limit reached" });
       return;
@@ -1370,7 +1435,7 @@ export function startHttpServer(
         principal: access.user,
         remote,
         method: req.method ?? "",
-        path: "/mcp",
+        path: url.pathname,
       });
       writeJson(res, 503, { error: "over_capacity", message: "server is at its request ceiling" });
       return;
@@ -1383,7 +1448,7 @@ export function startHttpServer(
       principal: access.user,
       remote,
       method: req.method ?? "",
-      path: "/mcp",
+      path: url.pathname,
     });
 
     try {
@@ -1660,15 +1725,26 @@ export async function runServe(argv: string[]): Promise<number> {
       ...(integrationRuntime === undefined ? {} : { integrationRuntime }),
     });
   } catch (e) {
+    // Anything startHttpServer throws lands here — a bind failure (EADDRINUSE,
+    // EACCES) or its own config guard — so the label must not presume which.
     process.stderr.write(
-      `daftari serve: failed to bind ${bind}:${port}: ${e instanceof Error ? e.message : String(e)}\n`,
+      `daftari serve: failed to start on ${bind}:${port}: ${e instanceof Error ? e.message : String(e)}\n`,
     );
     return 3;
+  }
+
+  // Discovery posture (src/serve/discovery.ts `discoveryWarnings`): oauth
+  // without a public base URL, or an explicit audience that differs from the
+  // published resource. Same warning register as unknown tool names.
+  const startupDiscovery = discoveryEndpoints(config.value.server);
+  for (const warning of discoveryWarnings(config.value.server)) {
+    process.stderr.write(`daftari: warning: ${warning}\n`);
   }
 
   const authParts = [
     ...(gate.tokens.length > 0 ? [`${gate.tokens.length} token(s)`] : []),
     ...(config.value.server.oauth !== undefined ? ["oauth"] : []),
+    ...(startupDiscovery !== null ? ["discovery"] : []),
   ];
   process.stderr.write(
     `daftari: serving vault at ${vaultRoot} — http://${bind}:${handle.port}/mcp ` +

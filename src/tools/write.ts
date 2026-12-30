@@ -35,7 +35,7 @@ import {
 } from "../curation/review-log.js";
 import { recordShadowAction } from "../curation/shadow.js";
 import { resolveVaultSourceRef } from "../curation/source-refs.js";
-import { stageActionWithConflictCheck } from "../curation/staged-actions.js";
+import { type MergeVersion, stageActionWithConflictCheck } from "../curation/staged-actions.js";
 import { closesSupersedeLoop, type SupersedeEdit } from "../curation/supersede-chains.js";
 import { sourceReadable, sourceVerifiable } from "../curation/tension-access.js";
 import {
@@ -86,6 +86,7 @@ import {
   collectionOfPath,
   matchesIgnoreList,
   readFile,
+  readFileIfPresent,
   resolveVaultPath,
 } from "../storage/local.js";
 import {
@@ -631,14 +632,8 @@ async function performWrite(params: {
       await writeFile(params.absPath, params.fileText, "utf-8");
 
       const indexed = await indexDocument(params.vaultRoot, params.relPath);
-      // Tell the fs.watch reactive indexer (search/watcher.ts) that this
-      // path was just written by Daftari itself, so the chokidar `add` /
-      // `change` event the writeFile above will trigger is dropped instead
-      // of queuing a redundant indexDocument() call. The TTL is short
-      // (~1s), so a *real* external edit that lands a moment later is at
-      // worst skipped once and picked up by the next edit — last-writer
-      // wins, like every other path here.
-      noteSelfWrite(params.absPath);
+      // Only suppress an event that still matches our successful write.
+      if (indexed.ok) noteSelfWrite(params.absPath, params.fileText);
 
       let commitHash: string | null = null;
       let commitError: Error | null = null;
@@ -690,12 +685,7 @@ async function performWrite(params: {
       }
 
       if (commitError) {
-        return err(
-          new Error(
-            `${params.relPath} was written and indexed but the git commit failed: ` +
-              commitError.message,
-          ),
-        );
+        return err(uncommittedWrite(`${params.relPath} was written and indexed`, commitError));
       }
 
       return ok({
@@ -943,11 +933,25 @@ async function checkLeakGate(params: {
 // or retryOnStale silently stops retrying and the lost-update race returns.
 export const STALE_WRITE_PREFIX = "stale write:";
 
+// Only the writer can attest that every file landed. Both performWrite and
+// vaultMerge mark Git failures after bookkeeping so ratification cannot
+// mistake them for a retryable refusal. Never classify by the error text.
+const landedCommitFailure = Symbol("landedCommitFailure");
+
+function uncommittedWrite(description: string, cause: Error): Error {
+  const failure = new Error(`${description} but the git commit failed: ${cause.message}`);
+  return Object.assign(failure, { [landedCommitFailure]: true });
+}
+
+export function isLandedCommitFailure(error: Error): boolean {
+  return landedCommitFailure in error;
+}
+
 // A stale-write rejection from performWrite (base_version mismatch, above).
 // The ONE retryable failure: the rejection proves nothing was written,
 // committed, or indexed, so reload-and-recompute is always safe.
 export function isStaleWriteError(e: Error): boolean {
-  return e.message.startsWith(STALE_WRITE_PREFIX);
+  return !isLandedCommitFailure(e) && e.message.startsWith(STALE_WRITE_PREFIX);
 }
 
 // Runs `attempt` and, when it fails with a stale-write rejection, runs it
@@ -2073,13 +2077,16 @@ export async function vaultAppend(
   // one section.
   type AppendAttempt = { written: WriteResult; domain: string };
 
+  const physicalGate = requireWriteAccess(access, targetCollection(vaultRoot, path.value));
+  if (!physicalGate.ok) return physicalGate;
+
   const attemptAppend = async (): Promise<Result<AppendAttempt, Error>> => {
     const target = await loadTargetDocument(vaultRoot, path.value, "vault_append");
     if (!target.ok) return target;
     const extensions = target.value.config.schemaExtensions;
 
     const oldFrontmatter = target.value.parsed.frontmatter;
-    const rbac = requireWriteAccess(access, collectionOf(path.value, oldFrontmatter));
+    const rbac = requireWriteAccess(access, collectionOf(target.value.relPath, oldFrontmatter));
     if (!rbac.ok) return rbac;
     const newFrontmatter: Frontmatter = {
       ...oldFrontmatter,
@@ -2202,6 +2209,8 @@ export async function vaultPromote(
   if (access && !canPromote(access.role)) {
     return err(new Error(`access denied: role '${access.roleName}' cannot promote documents`));
   }
+  const physicalGate = requireWriteAccess(access, targetCollection(vaultRoot, path.value));
+  if (!physicalGate.ok) return physicalGate;
 
   // Read-modify-write over the loaded frontmatter — see
   // retryOnStaleIfDefaulted above. An explicit base_version passes straight
@@ -2214,6 +2223,8 @@ export async function vaultPromote(
     if (!target.ok) return target;
 
     const oldFrontmatter = target.value.parsed.frontmatter;
+    const rbac = requireWriteAccess(access, collectionOf(target.value.relPath, oldFrontmatter));
+    if (!rbac.ok) return rbac;
     if (oldFrontmatter.status !== "draft") {
       return err(
         new Error(
@@ -2374,12 +2385,15 @@ export async function vaultDeprecate(
   // the load-time contentHash and gets one transparent retry, so a concurrent
   // vault_assert's positions array is never silently erased by a clean
   // deprecate commit.
+  const physicalGate = requireWriteAccess(access, targetCollection(vaultRoot, path.value));
+  if (!physicalGate.ok) return physicalGate;
+
   const attemptDeprecate = async (): Promise<Result<WriteResult, Error>> => {
     const target = await loadTargetDocument(vaultRoot, path.value, "vault_deprecate");
     if (!target.ok) return target;
 
     const oldFrontmatter = target.value.parsed.frontmatter;
-    const rbac = requireWriteAccess(access, collectionOf(path.value, oldFrontmatter));
+    const rbac = requireWriteAccess(access, collectionOf(target.value.relPath, oldFrontmatter));
     if (!rbac.ok) return rbac;
     const retireGate = requireCanonicalAuthority(
       access,
@@ -2485,12 +2499,15 @@ export async function vaultSetConfidence(
   // the load-time contentHash and gets one transparent retry, so a concurrent
   // vault_assert's positions array is never silently erased by a clean
   // confidence-set commit.
+  const physicalGate = requireWriteAccess(access, targetCollection(vaultRoot, path.value));
+  if (!physicalGate.ok) return physicalGate;
+
   const attemptSetConfidence = async (): Promise<Result<WriteResult, Error>> => {
     const target = await loadTargetDocument(vaultRoot, path.value, "vault_set_confidence");
     if (!target.ok) return target;
 
     const oldFrontmatter = target.value.parsed.frontmatter;
-    const rbac = requireWriteAccess(access, collectionOf(path.value, oldFrontmatter));
+    const rbac = requireWriteAccess(access, collectionOf(target.value.relPath, oldFrontmatter));
     if (!rbac.ok) return rbac;
 
     // No-op guard: a confidence already at the target would churn a commit for
@@ -2582,12 +2599,15 @@ export async function vaultSetTier(
   // the load-time contentHash and gets one transparent retry, so a concurrent
   // vault_assert's positions array is never silently erased by a clean
   // tier-set commit.
+  const physicalGate = requireWriteAccess(access, targetCollection(vaultRoot, path.value));
+  if (!physicalGate.ok) return physicalGate;
+
   const attemptSetTier = async (): Promise<Result<WriteResult, Error>> => {
     const target = await loadTargetDocument(vaultRoot, path.value, "vault_set_tier");
     if (!target.ok) return target;
 
     const oldFrontmatter = target.value.parsed.frontmatter;
-    const rbac = requireWriteAccess(access, collectionOf(path.value, oldFrontmatter));
+    const rbac = requireWriteAccess(access, collectionOf(target.value.relPath, oldFrontmatter));
     if (!rbac.ok) return rbac;
 
     // The manual consent boundary: only a human identity may lift `manual`.
@@ -2683,6 +2703,9 @@ export async function vaultSupersede(
     return err(new Error("vault_supersede: a document cannot supersede itself"));
   }
 
+  const physicalGate = requireWriteAccess(access, targetCollection(vaultRoot, oldPath.value));
+  if (!physicalGate.ok) return physicalGate;
+
   const resolvedOld = resolveVaultPath(vaultRoot, oldPath.value);
   if (!resolvedOld.ok) return resolvedOld;
   const resolvedNew = resolveVaultPath(vaultRoot, newPath.value);
@@ -2708,7 +2731,7 @@ export async function vaultSupersede(
   if (!successorIgnored.ok) return successorIgnored;
 
   const oldFrontmatter = parsed.value.frontmatter;
-  const rbac = requireWriteAccess(access, collectionOf(oldPath.value, oldFrontmatter));
+  const rbac = requireWriteAccess(access, collectionOf(resolvedOld.value.relPath, oldFrontmatter));
   if (!rbac.ok) return rbac;
   const retireGate = requireCanonicalAuthority(
     access,
@@ -2840,6 +2863,8 @@ export async function vaultUnsupersede(
   if (access && !canPromote(access.role)) {
     return err(new Error(`access denied: role '${access.roleName}' cannot reverse a supersede`));
   }
+  const physicalGate = requireWriteAccess(access, targetCollection(vaultRoot, path.value));
+  if (!physicalGate.ok) return physicalGate;
 
   // Read-modify-write over the loaded frontmatter — see
   // retryOnStaleIfDefaulted above.
@@ -2848,7 +2873,7 @@ export async function vaultUnsupersede(
     if (!target.ok) return target;
 
     const oldFrontmatter = target.value.parsed.frontmatter;
-    const rbac = requireWriteAccess(access, collectionOf(path.value, oldFrontmatter));
+    const rbac = requireWriteAccess(access, collectionOf(target.value.relPath, oldFrontmatter));
     if (!rbac.ok) return rbac;
 
     if (oldFrontmatter.status !== "superseded") {
@@ -2924,6 +2949,11 @@ interface MergeSnapshot {
   contentHash: string | null;
 }
 
+const interruptedMerge = Symbol("interruptedMerge");
+export function isInterruptedMerge(error: Error): boolean {
+  return interruptedMerge in error;
+}
+
 // Combines two source documents into a target and supersedes both sources to
 // point at it. Mechanical, not generative: the merged body is supplied by the
 // caller (a human at ratification, or the loop) — vault_merge never synthesizes
@@ -2938,6 +2968,8 @@ export async function vaultMerge(
   vaultRoot: string,
   args: Record<string, unknown>,
   access?: AccessContext,
+  // Internal ratification hook. Never populated from tool arguments.
+  beforeWrite?: (versions: MergeVersion[]) => Promise<Result<void>>,
 ): Promise<Result<WriteResult, Error>> {
   const ready = requireIndexReady();
   if (!ready.ok) return ready;
@@ -2981,6 +3013,19 @@ export async function vaultMerge(
   // strings (and as absPaths, for a symlink), which would otherwise defeat the
   // path_a≠path_b guard and the source-is-target skip below (writing one file
   // twice in a single commit and superseding it against itself).
+  // Check all physical collections before opening the sources. A declared
+  // collection cannot authorize a merge into another target directory.
+  if (access) {
+    for (const col of [
+      targetCollection(vaultRoot, pathA.value),
+      targetCollection(vaultRoot, pathB.value),
+      targetCollection(vaultRoot, targetPath.value),
+    ]) {
+      const physicalGate = requireWriteAccess(access, col);
+      if (!physicalGate.ok) return physicalGate;
+    }
+  }
+
   const resolvedA = resolveVaultPath(vaultRoot, pathA.value);
   if (!resolvedA.ok) return resolvedA;
   const resolvedB = resolveVaultPath(vaultRoot, pathB.value);
@@ -3011,20 +3056,11 @@ export async function vaultMerge(
     if (!ignored.ok) return ignored;
   }
 
-  // RBAC: a merge writes/mutates all three docs, so the caller needs write on
-  // each one's collection.
+  // Also check each source's on-disk collection using its canonical path.
   if (access) {
-    // path_a and path_b are gated on their existing on-disk collections. The
-    // target is gated on the directory the merged bytes physically land in — the
-    // resolved target path's top-level dir — NOT the caller-declared collection
-    // (override or path_a's raw value). Keying the target gate off a declared
-    // string let a role with write on collection A write the merge result into
-    // collection B by pointing target_path at B while declaring `collection: A`
-    // (S1, same shape as vault_write).
     const collections = [
-      collectionOf(pathA.value, parsedA.value.frontmatter),
-      collectionOf(pathB.value, parsedB.value.frontmatter),
-      targetCollection(vaultRoot, targetPath.value),
+      collectionOf(resolvedA.value.relPath, parsedA.value.frontmatter),
+      collectionOf(resolvedB.value.relPath, parsedB.value.frontmatter),
     ];
     for (const collection of collections) {
       const gate = requireWriteAccess(access, collection);
@@ -3347,6 +3383,7 @@ export async function vaultMerge(
   // acquired under one holder cannot self-conflict. Never re-mint at the
   // release loop below.
   const holder = mintLeaseHolder(agent.value);
+  let writeStarted = false;
 
   try {
     for (const relPath of lockPaths) {
@@ -3361,8 +3398,9 @@ export async function vaultMerge(
     // stale too. Compliant writers cannot change the files between this check
     // and the writes below because they must acquire one of the held locks.
     for (const [relPath, snapshot] of mergeSnapshots) {
-      const current = await readFile(snapshot.absPath);
-      const currentHash = current.ok ? sha256Hex(current.value) : null;
+      const current = await readFileIfPresent(snapshot.absPath);
+      if (!current.ok) return current;
+      const currentHash = current.value === null ? null : sha256Hex(current.value);
       if (currentHash !== snapshot.contentHash) {
         return err(
           new Error(
@@ -3397,14 +3435,19 @@ export async function vaultMerge(
       return err(new Error(`${LEAK_GATE_PREFIX} ${targetPath.value}: ${gate.reason}`));
     }
 
-    // Write all files, then a single git commit. This is NOT crash-atomic on
-    // the disk-write phase: like the single-file write path (performWrite), a
-    // throw mid-loop — or a commit() failure after the files are on disk —
-    // leaves the working tree dirty and uncommitted. For merge the dirty state
-    // can be a *partial* merge (target written, a source not yet superseded),
-    // which a later reindex/watcher would pick up. The git commit itself is
-    // atomic, and the one-process invariant plus human-gated ratification keep
-    // this window small; a full pre-write snapshot/rollback is deferred.
+    // Under the complete lease set, bind this attempt to both the inputs and
+    // the serialized outputs before even the first write can truncate a file.
+    if (beforeWrite) {
+      const versions: MergeVersion[] = [];
+      for (const w of writes) {
+        const input = mergeSnapshots.get(w.relPath);
+        if (!input) return err(new Error("vault_merge: missing input snapshot"));
+        versions.push({ path: w.relPath, before: input.contentHash, after: sha256Hex(w.fileText) });
+      }
+      const marked = await beforeWrite(versions);
+      if (!marked.ok) return marked;
+    }
+    writeStarted = true;
     for (const w of writes) {
       await mkdir(dirname(w.absPath), { recursive: true });
       await writeFile(w.absPath, w.fileText, "utf-8");
@@ -3438,7 +3481,7 @@ export async function vaultMerge(
     for (const w of writes) {
       const indexed = await indexDocument(vaultRoot, w.relPath);
       if (!indexed.ok) allIndexed = false;
-      noteSelfWrite(w.absPath);
+      if (indexed.ok) noteSelfWrite(w.absPath, w.fileText);
       await recordProvenance(vaultRoot, {
         tool: "vault_merge",
         file: w.relPath,
@@ -3455,9 +3498,9 @@ export async function vaultMerge(
 
     if (commitError) {
       return err(
-        new Error(
-          `vault_merge: ${writes.length} files were written and indexed but the git commit ` +
-            `failed: ${commitError.message}`,
+        uncommittedWrite(
+          `vault_merge: ${writes.length} files were written and indexed`,
+          commitError,
         ),
       );
     }
@@ -3481,7 +3524,28 @@ export async function vaultMerge(
     });
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
-    return err(new Error(`vault_merge failed: ${reason}`));
+    const failure = new Error(`vault_merge failed: ${reason}`);
+    if (writeStarted) {
+      // A rejected writeFile can still leave an empty or truncated file.
+      // Reopen only on positive evidence that every original is intact.
+      for (const snapshot of mergeSnapshots.values()) {
+        const current = await readFileIfPresent(snapshot.absPath);
+        if (
+          !current.ok ||
+          (current.value === null ? null : sha256Hex(current.value)) !== snapshot.contentHash
+        ) {
+          return err(
+            Object.assign(
+              new Error(
+                `${failure.message}. The merge may be incomplete. Inspect the target and both sources before retrying.`,
+              ),
+              { [interruptedMerge]: true },
+            ),
+          );
+        }
+      }
+    }
+    return err(failure);
   } finally {
     for (const relPath of held) releaseLock(lockDb, relPath, holder);
     lockDb.close();

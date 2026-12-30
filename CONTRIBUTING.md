@@ -57,6 +57,34 @@ focused on one change.
 3. Open a PR against `main`. Describe what changed and why, and include a test
    plan. CI must pass before merge.
 
+### Requesting a Beads review
+
+Start the PR description with a standalone line. Keep it when using
+`gh pr create --body` or `--body-file`.
+
+```text
+Bead: `<bead_id>`
+```
+
+1. Replace the placeholder with the shared review ID (`mavaali-beads-*`) if
+   you have one. If you only have a local `daftari-*` ID, start with that.
+   List concrete acceptance criteria in the PR so the reviewer can check
+   each outcome. Keep GitHub issue links on separate lines.
+2. Ask a maintainer to DM **Mavaali** in Slack with the PR link. A GitHub
+   review request alone doesn't create a shared review bead. Maintainers
+   can use this message:
+
+   > Please review [PR URL]. Reuse the matching shared bead or create one
+   > from the PR's acceptance criteria if none exists. Put its Bead line
+   > first, preserve any local Bead line, and run the independent review
+   > as `mavaali-reviewer`. Reply with the bead ID and verdict.
+
+3. Verify the PR description starts with the returned shared ID. Keep any
+   local ID on its own line below it. Never guess an ID by changing its
+   prefix. Check the PR for a verdict from `mavaali-reviewer` on
+   the latest commit. A pending request or passing CI alone doesn't confirm
+   that the review ran.
+
 For a larger feature, a short design note in `docs/plans/` is welcome — it makes
 review faster and records the reasoning behind the change.
 
@@ -70,14 +98,27 @@ test suite, verifies the tag matches `package.json`, then publishes with
 provenance.
 
 1. Open a release PR that bumps `version` in `package.json` and updates
-   `CHANGELOG.md`. (`src/index.ts` reads its version from `package.json` via
-   `server.ts` — nothing else to bump.)
+   `CHANGELOG.md`. Run `npm run build && npm run sync:release` to update
+   `server.json` and `manifest.json` in the same PR.
 2. Merge it, then tag the merge commit and push the tag:
 
    ```bash
    git tag v1.31.0
    git push origin v1.31.0
    ```
+
+The same tag creates the GitHub Release page and attaches the `.mcpb`
+desktop bundle to it. daftari.dev points Claude Desktop users at the latest
+release for that file. If the `pack-mcpb` or `attach-mcpb` job fails, re-run
+it, or run `npm run pack:mcpb` on an Apple silicon Mac and upload the file
+with `gh release upload`.
+
+After npm publishes, the `mcp-registry` job checks the exact public package
+name, version and `mcpName` before logging in. It waits up to ten minutes
+across npm visibility checks and MCP retries. Only an explicitly retryable
+npm `package_version_not_found` response triggers another submission. If the
+wait expires, confirm the version is visible on npm and rerun only
+`mcp-registry`. Leave the existing tag, npm publication and GitHub release intact.
 
 One-time npmjs.com setup: package settings → Publishing access → add a
 Trusted Publisher (GitHub Actions, repository `mavaali/daftari`, workflow

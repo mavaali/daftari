@@ -1,7 +1,14 @@
 ---
 title: "FR-022 — CARTOGRAPHER: AMBER SIGNAL route assessment"
-source_reliability: "A2"
+domain: accumulation
+collection: field-reports
+status: canonical
+confidence: high
 created: 1971-04-16
+updated: 1971-04-16
+updated_by: human:duty-officer
+provenance: direct
+source_reliability: "A2"
 ---
 
 > [!source] CARTOGRAPHER, written assessment, Bureau station, 1971-04-16

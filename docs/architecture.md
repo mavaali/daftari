@@ -398,16 +398,42 @@ chunks are evicted from the index *and* the path is removed from the
 freshness manifest — so the next startup's manifest-vs-disk check does not
 see the missing entry as drift.
 
-Daftari's own writes are suppressed from the watcher path: after a
-write-path tool's in-process `indexDocument()` returns, the absolute path
-is added to a short-lived "self-write" set, and the watcher silently drops
-the chokidar event that follows. Without this the file would be indexed
-twice.
+The watcher starts before the startup scan and queues changes through a
+rebuild. At most 16 paths run at once. A second event for a busy path
+replaces its queued event. Daftari suppresses its own notification only
+when the saved bytes still match. Indexers share pending embeddings by
+provider and chunk hash, with at most two provider calls in flight.
+Interactive search bypasses that queue.
 
-The startup freshness check (#36 — manifest mtimes vs. disk) remains as
-the reconciliation backstop: if the watcher drops events (chokidar /
-FSEvents are not 100% reliable on large vaults), the next startup catches
-the drift and triggers a full reindex.
+A file version covers the Markdown and its filesystem identity. The
+indexer checks the version again after embedding and saves the staged
+version alongside the document in one SQLite transaction. A full rebuild
+checks additions and deletions too. On retry it verifies the whole file
+set and reuses parsed documents with matching versions and configuration.
+If files keep changing through three attempts, Daftari reports an error
+and leaves the last complete index in place. Run `vault_reindex` after
+the writes settle.
+
+At startup, Daftari reads and hashes the files to check the manifest.
+This catches missed notifications and edits that preserve modification
+times. A version includes the device, inode, size, modification and change
+times, and content. Moving an index to another filesystem or replacing
+files can trigger a rebuild even when the text is unchanged. That rebuild
+reuses cached embeddings, as does the first start with an older
+timestamp-only manifest.
+
+A mount verifies content at startup or its first lazy search. Subsequent
+federated searches still list the paths and check file metadata against
+the last verified versions. They avoid re-reading unchanged indexed files.
+Each rebuild reads and verifies content again. On a filesystem that can
+hide changes to all of those metadata fields, run an explicit
+`vault_reindex` for the mount to force a full read.
+
+An unreadable file with a stable filesystem identity gets an omission
+marker. Each startup and mount check tries the read again. If the same
+file remains unreadable and everything else matches, Daftari warns at
+startup and reuses the partial index. It cannot certify that index as
+fresh. A changed identity or restored access triggers a rebuild.
 
 Which is the promise from the top of this layer, now earned: the markdown files
 are the single source of truth, and everything in this section — the FTS5
@@ -563,7 +589,10 @@ entry (and shadow record) carries `principal: <user>` — the *authenticated*
 identity — alongside the caller-supplied `agent` claim, so loop actions are
 attributable as ground truth, not assertion.
 
-A missing or unmatched role resolves to a deny-all **guest**. A malformed
+On stdio a missing `--role` uses the configured `default_role` (`admin` in
+a fresh `--init` vault). Without a default, or when the selected role is
+unknown, the process has **guest** permissions and no collection access.
+HTTP uses its own authentication settings. A malformed
 config makes the server refuse to start: a permission layer that silently loads
 a broken policy is worse than one that won't boot.
 
@@ -771,13 +800,38 @@ Three of its concerns are simple enough to state in a line:
   machine-local `consumes.jsonl` is named as no data instead of silently
   resembling an all-current graph.
 - **Lifecycle.** The `draft → canonical → deprecated / superseded` status
-  progression. `vault_promote` and `vault_deprecate` move documents along it;
-  promotion is gated on complete frontmatter and the `promote` permission.
+  progression. `vault_promote` and `vault_deprecate` move documents along it.
+  Promotion requires complete frontmatter, explicit confidence, collection
+  write access and the `promote` permission.
+
+A full local `vault_read` with a `run_id` records the exact revision it served.
+When that run writes another document, each compiled input carries the time
+and version of the read. The save time groups the inputs. Search snippets and
+the written document itself are excluded. An observed input proves the run
+read it. The author still has to identify what the decision relied on.
+
+Different revisions of one input in the same run, a missing revision, or a
+historical save-time snapshot leave the read unconfirmed. Such an edge is
+`pending-unchecked` unless a later change can be demonstrated. A single
+observed version lets the same classifier detect a change either before or
+after save. Normalizing line endings for comparison leaves the exact version
+token intact. A fresh run that rereads the evidence can establish a new
+baseline. No process rewrites historical logs or the dependent document.
 
 The other three are where the curation engine does its real thinking, and each
 earns its own section below.
 
 #### Tensions
+
+A live `vault_assert` and approval of a proposal created by `vault_assert`
+record the same new conflicting pairs under the asserting principal. The
+server marks an assertion on the queued action outside the editable diff.
+Generic writes, old unmarked proposals, rejected proposals and simulations
+do not create positional tensions through this path. Approval publishes a
+contribution. Only consolidation records an organizational view. If the
+write lands but the tension log fails, the result carries `tension_error`.
+Inspect the position and `vault_lint` position integrity before any repair.
+Replaying the write could supersede the newly published position.
 
 When two documents contradict each other, `vault_tension_log` records the
 contradiction — both sources, both claims — with status `unresolved`. It
@@ -832,8 +886,8 @@ human `approve`s or `reject`s one pending action. On approve it dispatches to th
 matching write tool, which auto-commits — `promote` → `vault_promote`,
 `deprecate` → `vault_deprecate`, `supersede` → `vault_supersede`,
 `unsupersede` → `vault_unsupersede`, `confidence-up` → `vault_set_confidence`, `merge` → `vault_merge` (the §11.4
-write tools). A dispatch failure, including a malformed proposed diff, leaves the
-action pending so it can be retried. (The legacy `ratified-pending-tool` status,
+write tools). A refusal before writing, including a malformed proposed diff, leaves
+the action pending for retry. (The legacy `ratified-pending-tool` status,
 from before §11.4 wired up the last three tools, is no longer produced.)
 
 Storage mirrors the rest of Daftari: an append-only canonical log at
@@ -863,30 +917,63 @@ the servers; each stages or ratifies only while holding the vault process lock
 vault, and is never SIGTERMed by a stdio start. `--propose` takes the lock
 before extraction, so a busy vault costs no LLM calls.
 
-**Interrupted approvals.** An approve appends an `applying` record before it
-dispatches and its terminal `ratified` record after. A dispatch that fails, a
-shadow-mode dispatch, and a stale write each append a record that returns the
-action to `pending`, so a retry works as before. If the process dies between
-the write and the terminal record, the action stays `applying`. That status
-means "the write may or may not have landed": approve refuses it (it could
-apply twice), reject refuses it (it could stand over a landed write), the
-expiry sweep leaves it alone, and `vault_lint` lists it first with
-`interrupted: true`. A human inspects the target (`vault_read`,
-`vault_provenance`, `git log`) and calls `vault_ratify` with
-`resolve_interrupted: "landed"` — recorded as ratified, nothing re-applied — or
-`"not-landed"`, which returns it to `pending` to approve or reject again.
-"Landed" is checked, not taken on faith. The target must be on disk, and for an
-action that carries the content it writes (`write`, `merge`) its body must
-match the proposed body; otherwise the resolution is refused and points at
-`"not-landed"`. A crash can also fall between the write and its git commit,
-leaving the file on disk but uncommitted; "landed" then commits every path the
-action writes that differs from `HEAD` (pathspec-scoped, so nothing else is
-swept in), authored as the approver whose write it was, under a `vault_ratify:`
-subject naming the action, before recording the decision. Vaults with
-`auto_commit: false` skip that commit. Logs written before this change have no
-`applying` records and collapse as before; a daftari that predates it reads
-`applying` as a non-pending status, so it neither re-applies nor expires the
-action. A crash during a decision leaves its lease behind, but a retry on the
+**Interrupted approvals.** Before the first file write, an approval appends
+an `applying` record. Success appends `ratified`. Pre-write refusals and
+shadow mode leave the action `pending`. An interrupted approval stays
+`applying`. Approve, reject and expiry leave it alone. `vault_lint` lists it
+first with `interrupted: true`.
+
+A staged merge holds the file leases and records each distinct canonical
+path with its original and intended SHA-256 hashes in the applying entry of
+`.daftari/staged-actions.jsonl`. A null original means the target was
+absent. A target that is also a source appears once. A failed write can
+truncate a file even if the first write fails. Daftari reopens automatically
+only if every original still matches. The verifier refuses invalid UTF-8
+because text decoding could hide damaged bytes. The journal stores hashes,
+so keep backups of uncommitted edits.
+
+**Recovering an interrupted merge.** Pause other editors. Preserve copies
+of the target and both sources outside the vault before changing anything.
+Inspect `git diff HEAD`, `git diff --cached`, `git status`, `git log`,
+`vault_read` and `vault_provenance`. A new target may be untracked. Compare
+each file with the latest applying entry for that action. The resolver
+needs ratification and write access to every involved collection.
+
+- **Restore and retry.** Restore each original from a verified copy.
+  Use Git only when the saved original matches that revision. Move a new
+  target aside only if its original was absent. Resolve with
+  `vault_ratify({ id, principal, resolve_interrupted: "not-landed" })`.
+  It verifies the entire original set under lease before returning the
+  action to `pending`. Review it again before approving or rejecting.
+- **Finish a repair.** If the intended files are already present or can
+  be reconstructed exactly, check every intended hash. Each retired source
+  must point to the target and the target must contain the proposed body.
+  Fix any Git failure and call
+  `vault_ratify({ id, principal, resolve_interrupted: "landed" })`. Recovery
+  commits only the involved paths that differ from `HEAD`, as the original
+  approver, unless `auto_commit: false`. It records ratification without
+  replaying the merge.
+- **Mixed or uncertain state.** Leave the action `applying`. Neither
+  resolution overwrites files. Preserve unrelated edits separately and
+  reconcile them after verifying one complete set. Successful resolution
+  refreshes the affected index entries. Run `vault_reindex` if that fails.
+
+Older applying records without hashes still support `landed` after the
+body and forwarding checks. Review all other edits manually. Daftari
+cannot verify restoration from those records and refuses `not-landed`.
+If an older client already chose `not-landed` by mistake, the action is
+`pending`. Stop before retrying. Save the current files and any staged
+changes, recover the pre-merge versions from known-good copies, check
+that no old forwarding links remain, and run `vault_reindex`. Only then
+reconsider the pending action. If a committed merge should stand or the
+originals are unavailable, preserve the history for operator review.
+Do not edit the journal to force a decision.
+
+For other actions, `not-landed` records the operator's finding and reopens
+the action. A `landed` write checks the target and its proposed body,
+commits outstanding work when configured and records ratification.
+
+A crash during a decision leaves its lease behind, but a retry on the
 same host does not wait out the 60s TTL: each lease holder records its pid and
 a host tag (a hash of the process lock's host identity), and `acquireLock`
 purges a lease whose host tag is ours and whose pid is dead

@@ -1,0 +1,37 @@
+WEBVTT
+
+00:00:00.450 --> 00:00:04.400
+How does Helios bill us?
+And can we predict next month's spend?
+
+00:00:05.000 --> 00:00:09.500
+Let's ask both questions
+of a brand new Daftari vault.
+
+00:00:10.000 --> 00:00:14.900
+Run this command in your terminal.
+It creates three fictional examples.
+
+00:00:15.400 --> 00:00:20.600 line:5%
+Copy the full path to your vault
+into your client's server configuration.
+
+00:00:21.100 --> 00:00:24.800
+Restart the client.
+It starts Daftari for you.
+
+00:00:25.400 --> 00:00:30.100
+Ask your agent to search for Helios
+and read the pricing note.
+
+00:00:30.700 --> 00:00:35.400
+There's our first answer. Compute credits.
+The rate varies by workload tier.
+
+00:00:36.000 --> 00:00:40.600 line:4%
+And the forecast? Look under Questions Raised.
+It's still open.
+
+00:00:41.100 --> 00:00:44.400 line:2%
+Open the Markdown file
+and check for yourself.

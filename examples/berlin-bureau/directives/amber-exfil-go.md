@@ -1,5 +1,13 @@
 ---
 title: "AMBER SIGNAL — Exfiltration Go Directive"
+domain: accumulation
+collection: directives
+status: canonical
+confidence: high
+created: 1971-04-14
+updated: 1971-04-14
+updated_by: human:station-chief
+provenance: direct
 decided_by: "Chief of Station, Berlin"
 decided_on: 1971-04-14
 ---

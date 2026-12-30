@@ -1,5 +1,16 @@
 ---
 title: "AMBER: genuine defector vs. Directorate dangle"
+domain: accumulation
+collection: tensions
+status: draft
+confidence: low
+created: 1971-04-15
+updated: 1971-04-18
+updated_by: human:analyst
+provenance: synthesized
+sources:
+  - field-reports/fr-014-nightingale-amber-genuine.md
+  - field-reports/fr-021-magpie-amber-dangle.md
 temperature: 4
 stakes: DECISION
 kind: factual

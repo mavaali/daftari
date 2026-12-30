@@ -4,8 +4,9 @@
 // contents. A pluggable backend interface (storage/interface.ts) and the
 // SQLite index (storage/index-db.ts) are deferred to later phases.
 
+import { isUtf8 } from "node:buffer";
 import { realpathSync } from "node:fs";
-import { readFile as fsReadFile, stat } from "node:fs/promises";
+import { readFile as fsReadFile, lstat, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { glob } from "glob";
 import { makeRe } from "minimatch";
@@ -140,6 +141,28 @@ export async function readFile(absolutePath: string): Promise<Result<string, Err
     const content = await fsReadFile(absolutePath, "utf-8");
     return ok(content);
   } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    return err(new Error(`cannot read file: ${reason}`));
+  }
+}
+
+// Only genuine absence can stand in for a new merge target. A failed read
+// of an existing path (including a dangling symlink) is not proof of absence.
+export async function readFileIfPresent(absolutePath: string): Promise<Result<string | null>> {
+  try {
+    const bytes = await fsReadFile(absolutePath);
+    // A lossy UTF-8 decode can make a truncated or corrupt file appear to
+    // match an original containing a literal replacement character.
+    if (!isUtf8(bytes)) return err(new Error("cannot verify file: invalid UTF-8"));
+    return ok(bytes.toString("utf8"));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      try {
+        await lstat(absolutePath);
+      } catch (statError) {
+        if ((statError as NodeJS.ErrnoException).code === "ENOENT") return ok(null);
+      }
+    }
     const reason = e instanceof Error ? e.message : String(e);
     return err(new Error(`cannot read file: ${reason}`));
   }
