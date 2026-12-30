@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Recovering an interrupted merge is verified.** Before the first write, a staged merge records hashes of the original and intended files. `vault_ratify` with `resolve_interrupted: "landed"` now requires every file to match the intended version, and `"not-landed"` requires every original to be restored. Neither overwrites files or replays the merge. See [recovering an interrupted merge](https://github.com/mavaali/daftari/blob/v3.21.1/docs/architecture.md).
 - If files keep changing through three rebuild attempts, `vault_reindex` and startup report an error and keep the last complete index. Run `vault_reindex` again once writes settle.
-- A file that stays unreadable no longer forces a full rebuild on every start. Daftari warns and reuses the partial index until the file changes or can be read.
+- An index that is missing an unreadable file is no longer reported as up to date after a restart. Daftari warns at startup and reuses the partial index until the file changes or can be read.
 - Background indexing makes at most two embedding calls at a time, and searches do not wait behind them.
 
 ### Upgrade notes
