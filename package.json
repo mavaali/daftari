@@ -1,6 +1,6 @@
 {
   "name": "daftari",
-  "version": "3.21.1",
+  "version": "3.22.0",
   "description": "Memory for AI agents that grades every belief and keeps contradictions open instead of merging them. Plain markdown in Git, shared by every MCP client.",
   "mcpName": "io.github.mavaali/daftari",
   "license": "MIT",
