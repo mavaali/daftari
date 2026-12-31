@@ -98,6 +98,8 @@ describe("sampling-param capability (bead 4v1q)", () => {
     "claude-opus-4-8",
     "claude-fable-5",
     "claude-fable-5-1",
+    "claude-haiku-5-5",
+    "anthropic/claude-haiku-5.5",
     "claude-sonnet-5-5-20260901",
     "anthropic/claude-sonnet-5.5",
     "anthropic/claude-opus-4.7",
@@ -413,6 +415,16 @@ describe("completeJsonWithRetry", () => {
     const r = await completeJsonWithRetry(complete, jsonOpts);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value.parsed).toEqual({ claims: [] });
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a declined request instead of re-asking for JSON", async () => {
+    const complete = vi.fn(async () =>
+      ok({ text: "", input_tokens: 1, output_tokens: 0, stop_reason: "refusal" }),
+    );
+    const r = await completeJsonWithRetry(complete, jsonOpts);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(JSON.stringify(r.error)).toContain("declined");
     expect(complete).toHaveBeenCalledTimes(1);
   });
 

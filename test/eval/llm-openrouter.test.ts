@@ -211,16 +211,29 @@ describe("complete", () => {
     if (r.ok) expect(r.value.text).toBe("recovered");
   });
 
-  it("maps finish_reason 'length' to 'max_tokens'", async () => {
+  it.each([
+    ["length", "max_tokens"],
+    ["content_filter", "refusal"],
+  ])("maps finish_reason '%s' to '%s'", async (finish, stop) => {
     const body = {
-      choices: [{ message: { content: "cut" }, finish_reason: "length" }],
+      choices: [{ message: { content: "cut" }, finish_reason: finish }],
       usage: { prompt_tokens: 1, completion_tokens: 1 },
     };
     const fetchImpl = vi.fn(async () => fakeRes(200, body));
     const client = createOpenRouterClient({ fetchImpl: fetchImpl as unknown as typeof fetch });
     const r = await client.complete(OPTS);
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.stop_reason).toBe("max_tokens");
+    if (r.ok) expect(r.value.stop_reason).toBe(stop);
+  });
+
+  it("reports a declined request with null content as declined, in one call", async () => {
+    const body = { choices: [{ message: { content: null }, finish_reason: "content_filter" }] };
+    const fetchImpl = vi.fn(async () => fakeRes(200, body));
+    const client = createOpenRouterClient({ fetchImpl: fetchImpl as unknown as typeof fetch });
+    const r = await client.completeJson({ ...OPTS, schema: {} });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(JSON.stringify(r.error)).toContain("declined");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("an OpenRouter error body on HTTP 200 with a transient code is retried", async () => {
