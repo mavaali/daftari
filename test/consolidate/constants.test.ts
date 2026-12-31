@@ -58,7 +58,9 @@ describe("consolidate constants", () => {
     expect(CONSOLIDATE_BIRTH_TOP_K).toBe(20);
   });
 
-  it("both transports default to a priced model", () => {
+  it("both transports default to Haiku 5.5, which is priced", () => {
+    expect(CONSOLIDATE_DEFAULT_MODEL).toBe("claude-haiku-5-5");
+    expect(CONSOLIDATE_DEFAULT_MODEL_OPENROUTER).toBe("anthropic/claude-haiku-5.5");
     expect(isModelPriced(CONSOLIDATE_DEFAULT_MODEL)).toBe(true);
     expect(isModelPriced(CONSOLIDATE_DEFAULT_MODEL_OPENROUTER)).toBe(true);
   });

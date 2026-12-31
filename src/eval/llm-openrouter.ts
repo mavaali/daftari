@@ -209,7 +209,10 @@ export function createOpenRouterClient(opts?: {
       });
       if (!json.ok) return json;
       const choice = json.value.choices?.[0];
-      const text = flattenContent(choice?.message?.content);
+      const finish = choice?.finish_reason;
+      // A declined request can carry null content; pass it on as a refusal.
+      const text =
+        flattenContent(choice?.message?.content) ?? (finish === "content_filter" ? "" : undefined);
       if (text === undefined) {
         return err({
           kind: "llm",
@@ -217,7 +220,6 @@ export function createOpenRouterClient(opts?: {
           retryable: false,
         });
       }
-      const finish = choice?.finish_reason;
       return ok({
         text,
         input_tokens: json.value.usage?.prompt_tokens ?? 0,

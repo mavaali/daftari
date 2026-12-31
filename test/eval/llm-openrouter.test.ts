@@ -226,6 +226,16 @@ describe("complete", () => {
     if (r.ok) expect(r.value.stop_reason).toBe(stop);
   });
 
+  it("reports a declined request with null content as declined, in one call", async () => {
+    const body = { choices: [{ message: { content: null }, finish_reason: "content_filter" }] };
+    const fetchImpl = vi.fn(async () => fakeRes(200, body));
+    const client = createOpenRouterClient({ fetchImpl: fetchImpl as unknown as typeof fetch });
+    const r = await client.completeJson({ ...OPTS, schema: {} });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(JSON.stringify(r.error)).toContain("declined");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("an OpenRouter error body on HTTP 200 with a transient code is retried", async () => {
     const fetchImpl = vi
       .fn()
