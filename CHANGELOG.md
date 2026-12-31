@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`daftari consolidate` now defaults to Claude Haiku 5.5** on both the Anthropic and OpenRouter transports (was Haiku 4.5). To stay on the old model, set `DAFTARI_CONSOLIDATE_MODEL` to `claude-haiku-4-5-20251001`, or `anthropic/claude-haiku-4.5` on OpenRouter. Daftari no longer sends a temperature to Haiku 5.5, which rejects it, and a request the model declines is now reported as declined rather than as a JSON parse error. Cost estimates include Haiku 5.5; a model missing from the price table is still estimated at Haiku 4.5 rates.
+
 ### Fixed
 
 - **A configured integration that was never connected says so, once** — `daftari serve` logged `integration google reconcile failed` on every poll when the provider had no authorization, with no reason, so an unfinished setup looked like an outage. It now logs once that the provider is configured but not connected and how to resolve it, and again only if a connection is later lost. Real reconcile failures now name the reason, such as `reconcile failed: discovery failed`, including for queued updates, which logged only `integration queue drain failed`. Reasons come from a fixed list and anything else logs as `unexpected error`, so provider response data still never reaches the log. A queued update for a provider that is not connected is dropped instead of failing the queue on every poll; connecting starts with a full discovery.

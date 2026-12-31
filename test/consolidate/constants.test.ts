@@ -5,12 +5,15 @@ import {
   CONSOLIDATE_DECORRELATION_MIN_LIFT,
   CONSOLIDATE_DEFAULT_BUDGET,
   CONSOLIDATE_DEFAULT_MODEL,
+  CONSOLIDATE_DEFAULT_MODEL_OPENROUTER,
   CONSOLIDATE_MAX_INTERVAL_DAYS,
   CONSOLIDATE_MIN_INTERVAL_DAYS,
   CONSOLIDATE_PANEL_SIZE,
   CONSOLIDATE_PATH_STRENGTH_FLOOR,
   CONSOLIDATE_PROMPT_TEMPLATES,
   CONSOLIDATE_SLICE_FRACTIONS,
+  estimateCostUSD,
+  isModelPriced,
   reviewIntervalDays,
 } from "../../src/consolidate/constants.js";
 import { EDGE_AXES } from "../../src/curation/edges.js";
@@ -53,6 +56,15 @@ describe("consolidate constants", () => {
 
   it("birth top-K matches the §10.2 recall@K kill condition (K=20)", () => {
     expect(CONSOLIDATE_BIRTH_TOP_K).toBe(20);
+  });
+
+  it("both transports default to a priced model", () => {
+    expect(isModelPriced(CONSOLIDATE_DEFAULT_MODEL)).toBe(true);
+    expect(isModelPriced(CONSOLIDATE_DEFAULT_MODEL_OPENROUTER)).toBe(true);
+  });
+
+  it("an unknown model is estimated at Haiku 4.5 rates, not the cheaper default's", () => {
+    expect(estimateCostUSD("some-new-model", 1_000_000, 1_000_000)).toBeCloseTo(6);
   });
 
   it("default model is a non-empty string (Anthropic SDK validates the id at call time)", () => {

@@ -95,7 +95,11 @@ interface OpenRouterChatResponse {
 // Map OpenAI-style finish_reason onto Anthropic's stop_reason vocabulary so
 // recorded traces don't mix vocabularies across transports; unknown values
 // pass through transport-native.
-const FINISH_TO_STOP: Record<string, string> = { stop: "end_turn", length: "max_tokens" };
+const FINISH_TO_STOP: Record<string, string> = {
+  stop: "end_turn",
+  length: "max_tokens",
+  content_filter: "refusal",
+};
 
 // Some providers return message.content as an array of typed parts rather
 // than a string. Join the text parts — the same semantics as the anthropic

@@ -144,7 +144,7 @@ describe("--transport selection", () => {
     expect(orMod.createOpenRouterClient).toHaveBeenCalledTimes(1);
     expect(llmMod.createAnthropicClient).not.toHaveBeenCalled();
     const text = out.join("");
-    expect(text).toMatch(/anthropic\/claude-haiku-4\.5/);
+    expect(text).toMatch(/anthropic\/claude-haiku-5\.5/);
     // The openrouter default model has its own pricing row — no fallback flag.
     expect(text).not.toMatch(/pricing_fallback/);
   });
