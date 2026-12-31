@@ -1,0 +1,77 @@
+// src/capture/secret-screen.ts
+//
+// Removes known secret shapes from session text before a model sees it, and
+// tells the worker whether an extracted claim still carries one. It recognises
+// published token formats and values assigned to secret-like names. It is not a
+// guarantee: a password written in plain prose has no shape to match.
+
+import { err, ok, type Result } from "../frontmatter/types.js";
+
+export interface ScreenResult {
+  text: string;
+  /** Number of replacements per kind. Never carries the matched value. */
+  found: Record<string, number>;
+}
+
+// Whole-match patterns, applied in order. Every repetition is over a single
+// character class so matching stays linear on hostile input.
+const SHAPES: ReadonlyArray<readonly [kind: string, pattern: RegExp]> = [
+  [
+    "private-key",
+    // An unterminated block (a truncated paste) is removed to the end.
+    /-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g,
+  ],
+  ["anthropic-key", /\bsk-ant-[A-Za-z0-9_-]{16,}/g],
+  ["openai-key", /\bsk-(?:proj-|svcacct-|or-v1-)?[A-Za-z0-9_-]{20,}/g],
+  ["stripe-key", /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}/g],
+  ["aws-key-id", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
+  ["github-token", /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/g],
+  ["slack-token", /\bxox[a-z]-[A-Za-z0-9-]{10,}|\bxapp-[A-Za-z0-9-]{10,}/g],
+  ["slack-webhook", /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/]+/g],
+  ["google-key", /\bAIza[A-Za-z0-9_-]{30,}/g],
+  ["1password-token", /\bops_[A-Za-z0-9_-]{40,}/g],
+  ["npm-token", /\bnpm_[A-Za-z0-9]{30,}/g],
+  ["jwt", /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g],
+];
+
+// scheme://user:password@host — keeps the user and host.
+const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@]{0,100}:)([^\s/@]{1,200})(@)/gi;
+
+const BEARER = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{16,})/gi;
+
+// A secret-like name, then ":" or "=", then a value. The name may be quoted
+// (JSON) and may carry a prefix or suffix (DB_PASSWORD, secret_key). "tokens"
+// is left out: max_tokens and the like are model settings.
+const ASSIGNMENT =
+  /((?:password|passwd|passphrase|secret|token(?!s)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{0,30}["'`]?\s{0,3}[:=]\s{0,3})("[^"\n]{1,500}"|'[^'\n]{1,500}'|`[^`\n]{1,500}`|[^\s"'`,;]{1,500})/gi;
+
+// Values that name where a secret lives rather than being one.
+const REFERENCE =
+  /^["'`]?(?:\$|<|\{|\[|op:\/\/|process\.env|os\.environ|(?:true|false|null|none|undefined)\b)/i;
+
+/** Replace every known secret shape in `text`. Never returns the input on error. */
+export function screenSecrets(text: string): Result<ScreenResult, Error> {
+  try {
+    const found: Record<string, number> = {};
+    const hit = (kind: string): string => {
+      found[kind] = (found[kind] ?? 0) + 1;
+      return `[REDACTED ${kind}]`;
+    };
+    let out = text;
+    for (const [kind, pattern] of SHAPES) out = out.replace(pattern, () => hit(kind));
+    out = out.replace(URL_CREDENTIALS, (_m, before: string, _secret: string, at: string) => {
+      return `${before}${hit("url-credential")}${at}`;
+    });
+    out = out.replace(BEARER, (_m, before: string) => `${before}${hit("bearer-token")}`);
+    out = out.replace(ASSIGNMENT, (whole: string, before: string, value: string) => {
+      // In prose ("the token: we rotate it") the value is an ordinary word, so
+      // a colon followed by a space needs a quote, digit or symbol to count.
+      const prose = /:\s+$/.test(before) && /^[A-Za-z]+[.!?)]*$/.test(value);
+      return prose || REFERENCE.test(value) ? whole : `${before}${hit("assigned-secret")}`;
+    });
+    return ok({ text: out, found });
+  } catch {
+    // The message is fixed: an engine error could quote the text.
+    return err(new Error("secret screen failed"));
+  }
+}

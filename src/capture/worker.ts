@@ -1,0 +1,232 @@
+// src/capture/worker.ts
+//
+// Turns queued sessions into inbox files. Reads only the vault's config (for
+// the model settings), never its documents, index or process lock, so it can
+// run while a session has the vault open.
+
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { ClaudeSessionAdapter } from "../distill/adapters/claude-session.js";
+import type { NormalizedMessage } from "../distill/adapters/types.js";
+import { CHUNK_WINDOW, type Chunk, chunkMessages } from "../distill/chunk.js";
+import { type ExtractedClaim, extractClaims, resolveMaxClaims } from "../distill/extract.js";
+import { type ResolvedDistill, resolveDistillClient } from "../distill/index.js";
+import type { Result } from "../frontmatter/types.js";
+import { type ScreenResult, screenSecrets } from "./secret-screen.js";
+import {
+  type CaptureState,
+  type CaptureStore,
+  captureId,
+  type QueueEntry,
+  type SessionState,
+} from "./store.js";
+
+/** Different days one part of a session may fail before it is skipped. */
+export const MAX_FAILED_DAYS = 3;
+
+export type Outcome =
+  | "captured" // read to the end
+  | "waiting" // still queued: daily limit, model failure or missing setup
+  | "failed"; // dropped, or finished with parts missing
+
+export interface SessionReport {
+  session_id: string;
+  outcome: Outcome;
+  claims: number;
+  /** Secrets replaced before the model saw the text. */
+  redacted: number;
+  reason?: string;
+}
+
+export interface CaptureStatus {
+  finished_at: string;
+  sessions: SessionReport[];
+  /** Queue files that did not parse. */
+  rejected: number;
+  calls_today: number;
+}
+
+export interface WorkerDeps {
+  resolveClient: (vault: string) => Result<ResolvedDistill, Error>;
+  screen: (text: string) => Result<ScreenResult, Error>;
+  now: () => Date;
+}
+
+const DEFAULT_DEPS: WorkerDeps = {
+  resolveClient: resolveDistillClient,
+  screen: screenSecrets,
+  now: () => new Date(),
+};
+
+type SessionResult = SessionReport & { keep: boolean; modelDown?: boolean };
+
+/** Process the queue once. Returns null when another worker is running. */
+export async function runCapture(
+  store: CaptureStore,
+  overrides: Partial<WorkerDeps> = {},
+): Promise<CaptureStatus | null> {
+  const deps = { ...DEFAULT_DEPS, ...overrides };
+  const release = store.lock();
+  if (release === null) return null;
+  try {
+    const today = deps.now().toISOString().slice(0, 10);
+    const state = store.readState(today);
+    const { entries, rejected } = store.readQueue();
+    const sessions: SessionReport[] = [];
+    let downInARow = 0;
+    for (const entry of entries) {
+      if (downInARow >= 2) {
+        sessions.push(report(entry, "waiting", "the model is not responding"));
+        continue;
+      }
+      let result: SessionResult;
+      try {
+        result = await captureSession(store, state, entry, today, deps);
+      } catch {
+        // Fixed text: an error raised here could quote the transcript.
+        result = { ...report(entry, "waiting", "unexpected error"), keep: true };
+      }
+      const { keep, modelDown, ...sessionReport } = result;
+      store.writeState(state);
+      if (!keep) store.dequeue(entry);
+      downInARow = modelDown ? downInARow + 1 : 0;
+      sessions.push(sessionReport);
+    }
+    const status: CaptureStatus = {
+      finished_at: deps.now().toISOString(),
+      sessions,
+      rejected,
+      calls_today: state.calls,
+    };
+    store.writeStatus(status);
+    return status;
+  } finally {
+    release();
+  }
+}
+
+function report(entry: QueueEntry, outcome: Outcome, reason?: string): SessionReport {
+  return {
+    session_id: entry.session_id,
+    outcome,
+    claims: 0,
+    redacted: 0,
+    ...(reason !== undefined ? { reason } : {}),
+  };
+}
+
+async function captureSession(
+  store: CaptureStore,
+  state: CaptureState,
+  entry: QueueEntry,
+  today: string,
+  deps: WorkerDeps,
+): Promise<SessionResult> {
+  if (!existsSync(entry.transcript_path)) {
+    return { ...report(entry, "failed", "transcript file is missing"), keep: false };
+  }
+  const resolved = deps.resolveClient(entry.vault);
+  if (!resolved.ok) return { ...report(entry, "waiting", resolved.error.message), keep: true };
+  const { client, config } = resolved.value;
+
+  const id = captureId(entry.session_id, entry.vault);
+  const session: SessionState = state.sessions[id] ?? { messages: 0, failed_days: [] };
+  state.sessions[id] = session;
+  const start = session.messages;
+
+  const all = new ClaudeSessionAdapter().parse(readFileSync(entry.transcript_path, "utf-8"));
+  const messages: NormalizedMessage[] = [];
+  let redacted = 0;
+  for (const message of all.slice(start)) {
+    const screened = deps.screen(message.text);
+    if (!screened.ok) {
+      return { ...report(entry, "failed", "secret screen failed; not captured"), keep: false };
+    }
+    redacted += total(screened.value);
+    messages.push({ ...message, text: screened.value.text });
+  }
+
+  const claims: ExtractedClaim[] = [];
+  const problems: string[] = [];
+  let skippedParts = 0;
+  let cutParts = 0;
+  let secretClaims = 0;
+  let stopped: string | undefined;
+  let modelDown = false;
+  let next = 0;
+  while (next < messages.length) {
+    const chunk = nextPart(messages, next, config.inCallInputCap);
+    if (state.calls >= config.maxLlmCalls) {
+      stopped = "daily model-call limit reached";
+      break;
+    }
+    state.calls++;
+    const outcome = await extractClaims([chunk], client, {
+      model: config.model,
+      maxClaims: resolveMaxClaims(config.maxClaims, 1),
+      inCallInputCap: config.inCallInputCap,
+    });
+    if (outcome.chunkErrors.length > 0) {
+      if (!session.failed_days.includes(today)) session.failed_days.push(today);
+      if (session.failed_days.length < MAX_FAILED_DAYS) {
+        // The model's own message can quote the session, so it is not recorded.
+        stopped = "a model call failed; will retry";
+        modelDown = next === 0;
+        break;
+      }
+      skippedParts++;
+    } else if (chunk.text.length > config.inCallInputCap) {
+      cutParts++;
+    }
+    for (const claim of outcome.claims) {
+      const screened = deps.screen(claim.statement);
+      // The key and title repeat the statement, so the whole claim goes.
+      if (screened.ok && total(screened.value) === 0) claims.push(claim);
+      else secretClaims++;
+    }
+    next += chunk.messages.length;
+    session.messages = start + next;
+    session.failed_days = [];
+  }
+
+  if (claims.length > 0) {
+    store.writeInbox({
+      version: 1,
+      session_id: entry.session_id,
+      vault: entry.vault,
+      run_id: `capture-${randomUUID()}`,
+      captured_at: deps.now().toISOString(),
+      from_message: start,
+      to_message: session.messages,
+      claims,
+    });
+  }
+
+  if (stopped !== undefined) problems.push(stopped);
+  if (skippedParts > 0) problems.push(`${skippedParts} part(s) skipped after repeated failures`);
+  if (cutParts > 0) problems.push(`${cutParts} message(s) too long; only the start was read`);
+  if (secretClaims > 0) problems.push(`${secretClaims} claim(s) dropped by the secret screen`);
+  const outcome: Outcome =
+    stopped !== undefined ? "waiting" : skippedParts > 0 ? "failed" : "captured";
+  return {
+    ...report(entry, outcome, problems.length > 0 ? problems.join("; ") : undefined),
+    claims: claims.length,
+    redacted,
+    keep: stopped !== undefined,
+    modelDown,
+  };
+}
+
+// The longest run of messages from `from` whose text fits one model call. A
+// fixed window would lose its end: extraction cuts whatever exceeds the cap. A
+// single message over the cap is still cut, and reported.
+function nextPart(messages: NormalizedMessage[], from: number, inputCap: number): Chunk {
+  for (let size = CHUNK_WINDOW; ; size--) {
+    const [part] = chunkMessages(messages.slice(from, from + size), size) as [Chunk];
+    if (part.text.length <= inputCap || size === 1) return part;
+  }
+}
+
+function total(result: ScreenResult): number {
+  return Object.values(result.found).reduce((sum, n) => sum + n, 0);
+}

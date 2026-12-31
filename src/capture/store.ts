@@ -1,0 +1,225 @@
+// src/capture/store.ts
+//
+// Files shared by whoever ends a session (queue), the capture worker, and the
+// server that later lands the results (inbox). They live outside the vault, so
+// the worker never needs the vault's process lock.
+//
+//   queue/<id>.json     one ended session waiting to be read
+//   inbox/<id>-<n>.json claims extracted from a session, starting at message n
+//   rejected/           files that did not parse, moved aside
+//   state.json          how far each session was captured; calls used per day
+//   status.json         outcome of the last run
+//   worker.lock         held while a worker runs
+//
+// Nothing here holds transcript text: queue entries carry a path, inbox entries
+// carry extracted claims.
+
+import { randomUUID } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import type { ExtractedClaim } from "../distill/extract.js";
+import { sha256Hex } from "../utils/hash.js";
+
+export interface QueueEntry {
+  session_id: string;
+  transcript_path: string;
+  vault: string;
+  queued_at: string;
+}
+
+export interface InboxEntry {
+  version: 1;
+  session_id: string;
+  vault: string;
+  run_id: string;
+  captured_at: string;
+  /** Index of the first and one past the last transcript message covered. */
+  from_message: number;
+  to_message: number;
+  claims: ExtractedClaim[];
+}
+
+export interface SessionState {
+  /** Messages already captured; a resumed session continues from here. */
+  messages: number;
+  /** Days (UTC) on which the next part failed. Cleared when it succeeds. */
+  failed_days: string[];
+}
+
+export interface CaptureState {
+  sessions: Record<string, SessionState>;
+  /** The UTC day `calls` counts, so yesterday's total resets by itself. */
+  day: string;
+  calls: number;
+}
+
+const LOCK_STALE_MS = 2 * 60 * 60 * 1000;
+
+/** File-name id for a session. Hashed, so an id can never name a path. */
+export function captureId(sessionId: string, vault: string): string {
+  return sha256Hex(`${sessionId}\u0000${vault}`).slice(0, 32);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseQueueEntry(value: unknown): QueueEntry | null {
+  if (!isRecord(value)) return null;
+  const { session_id, transcript_path, vault, queued_at } = value;
+  for (const field of [session_id, transcript_path, vault, queued_at]) {
+    if (typeof field !== "string" || field.length === 0) return null;
+  }
+  return { session_id, transcript_path, vault, queued_at } as QueueEntry;
+}
+
+function parseState(value: unknown): CaptureState | null {
+  if (!isRecord(value) || !isRecord(value.sessions)) return null;
+  if (typeof value.day !== "string" || !Number.isInteger(value.calls)) return null;
+  for (const s of Object.values(value.sessions)) {
+    if (!isRecord(s) || !Number.isInteger(s.messages) || !Array.isArray(s.failed_days)) return null;
+  }
+  return value as unknown as CaptureState;
+}
+
+export class CaptureStore {
+  constructor(readonly dir: string) {
+    for (const sub of ["", "queue", "inbox", "rejected"]) {
+      const path = join(dir, sub);
+      mkdirSync(path, { recursive: true, mode: 0o700 });
+      chmodSync(path, 0o700); // mkdir leaves an existing directory's mode alone
+    }
+  }
+
+  // Temp file then rename: a reader never sees a partial file by its real name.
+  private writeJson(path: string, value: unknown): void {
+    const tmp = join(this.dir, `.tmp-${randomUUID()}`);
+    try {
+      writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, path);
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    }
+  }
+
+  enqueue(entry: QueueEntry): void {
+    const name = `${captureId(entry.session_id, entry.vault)}.json`;
+    this.writeJson(join(this.dir, "queue", name), entry);
+  }
+
+  /** Waiting sessions, oldest first. Unreadable files are moved to rejected/. */
+  readQueue(): { entries: QueueEntry[]; rejected: number } {
+    const entries: QueueEntry[] = [];
+    let rejected = 0;
+    for (const name of readdirSync(join(this.dir, "queue"))) {
+      if (!name.endsWith(".json")) continue;
+      const path = join(this.dir, "queue", name);
+      let entry: QueueEntry | null = null;
+      try {
+        entry = parseQueueEntry(JSON.parse(readFileSync(path, "utf-8")));
+      } catch {
+        // fall through to rejected
+      }
+      if (entry !== null) {
+        entries.push(entry);
+      } else {
+        renameSync(path, join(this.dir, "rejected", name));
+        rejected++;
+      }
+    }
+    entries.sort((a, b) => a.queued_at.localeCompare(b.queued_at));
+    return { entries, rejected };
+  }
+
+  /** Remove a handled entry, unless the session was queued again meanwhile. */
+  dequeue(entry: QueueEntry): void {
+    const path = join(this.dir, "queue", `${captureId(entry.session_id, entry.vault)}.json`);
+    try {
+      const current = parseQueueEntry(JSON.parse(readFileSync(path, "utf-8")));
+      if (current?.queued_at === entry.queued_at) rmSync(path);
+    } catch {
+      // already gone, or replaced by something the next run will reject
+    }
+  }
+
+  /** Named by session and start message, so redoing the same part overwrites it. */
+  writeInbox(entry: InboxEntry): void {
+    const name = `${captureId(entry.session_id, entry.vault)}-${entry.from_message}.json`;
+    this.writeJson(join(this.dir, "inbox", name), entry);
+  }
+
+  /** Throws on a damaged file: guessing would re-capture every session. */
+  readState(today: string): CaptureState {
+    const path = join(this.dir, "state.json");
+    if (!existsSync(path)) return { sessions: {}, day: today, calls: 0 };
+    let state: CaptureState | null = null;
+    try {
+      state = parseState(JSON.parse(readFileSync(path, "utf-8")));
+    } catch {
+      // reported below
+    }
+    if (state === null) throw new Error(`capture state is unreadable: ${path}`);
+    return state.day === today ? state : { ...state, day: today, calls: 0 };
+  }
+
+  writeState(state: CaptureState): void {
+    this.writeJson(join(this.dir, "state.json"), state);
+  }
+
+  writeStatus(status: unknown): void {
+    this.writeJson(join(this.dir, "status.json"), status);
+  }
+
+  /**
+   * Take the single-worker lock; null when a live worker holds it. A lock whose
+   * process is gone, or that is over two hours old, is taken over. Two workers
+   * taking over at the same instant could both run: the cost is a repeated
+   * model call, since both would write the same inbox file names.
+   */
+  lock(): (() => void) | null {
+    const path = join(this.dir, "worker.lock");
+    const token = `${process.pid} ${randomUUID()}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        writeFileSync(path, token, { flag: "wx", mode: 0o600 });
+        return () => {
+          try {
+            if (readFileSync(path, "utf-8") === token) rmSync(path);
+          } catch {
+            // already released
+          }
+        };
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+        if (this.lockIsLive(path)) return null;
+        rmSync(path, { force: true });
+      }
+    }
+    return null;
+  }
+
+  private lockIsLive(path: string): boolean {
+    try {
+      if (Date.now() - statSync(path).mtimeMs > LOCK_STALE_MS) return false;
+      const pid = Number.parseInt(readFileSync(path, "utf-8"), 10);
+      // Empty: another worker has created it and not yet written its id.
+      if (!Number.isInteger(pid) || pid <= 0) return true;
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      // EPERM: the process exists but belongs to someone else.
+      return (e as NodeJS.ErrnoException).code === "EPERM";
+    }
+  }
+}

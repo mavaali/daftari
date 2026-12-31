@@ -28,6 +28,7 @@ Usage:
   daftari --vault <path> [options]    Start the MCP server (stdio) against a vault
   daftari asof <ref-or-date>          Belief archaeology — the vault at a past commit (see: daftari asof --help)
   daftari audit [options]             Run a cross-repo coherence audit (see: daftari audit --help)
+  daftari capture <add|run>           Extract claims from ended Claude Code sessions (see: daftari capture --help)
   daftari distill <file|-> [options]  Compile-on-ingest: extract claims from a source file (see: daftari distill --help)
   daftari canary [options]            Falsify the read-path fence (see: daftari canary --help)
   daftari eval [options]              Cortex quality metric (see: daftari eval --help)
@@ -360,6 +361,12 @@ export async function run(argv: string[]): Promise<void> {
   if (argv[0] === "okf") {
     const { runOkf } = await import("./okf/index.js");
     process.exitCode = await runOkf(argv.slice(1));
+    return;
+  }
+
+  if (argv[0] === "capture") {
+    const { runCaptureCli } = await import("./capture/cli.js");
+    process.exitCode = await runCaptureCli(argv.slice(1));
     return;
   }
 
