@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`daftari consolidate --mode supersession` proposes replacements for outdated notes.** It compares each new or changed note with its 10 most similar notes and, where the newer one replaces the older, stages a `supersede` action for you to approve. Nothing is superseded without approval, and a pair you reject is not proposed again. It suits short, single-claim notes: a long note that is only partly out of date is left alone, and notes over 6,000 characters are skipped. Each run takes up to `--budget` notes and makes at most 10 LLM calls per note. It is not part of `--mode both`. With `shadow_mode: true` it lists what it would propose and stages nothing.
+- **`daftari consolidate --mode supersession` proposes replacements for outdated notes.** It compares each new or changed note with its 10 most similar notes and, where the newer one replaces the older, stages a `supersede` action for you to approve. Nothing is superseded without approval, and a proposal you reject is not made again. If you later correct the dates so that the other note is the newer one, the opposite proposal can be made once. It suits short, single-claim notes: a long note that is only partly out of date is left alone, and notes over 6,000 characters are skipped. Each run takes up to `--budget` notes and makes at most 10 LLM calls per note. It is not part of `--mode both`. With `shadow_mode: true` it lists what it would propose and stages nothing.
 
 ### Fixed
 

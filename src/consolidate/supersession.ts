@@ -162,7 +162,9 @@ export async function checkPair(
 
   // Editing either doc brings the pair back. Any earlier proposal blocks a
   // repeat, including a rejected one (the human said no); only an expired one,
-  // which nobody decided, may be staged again.
+  // which nobody decided, may be staged again. The match is directional on
+  // purpose: if corrected dates flip the order, the opposite proposal is a
+  // different claim, and the first may have been rejected for being backwards.
   const actions = await listStagedActions(deps.vaultRoot);
   if (!actions.ok) return fail(`cannot read staged actions: ${actions.error.message}`);
   const seen = actions.value.some(
