@@ -20,28 +20,23 @@ export function nativeVersions(packages) {
 		return locked;
 	};
 	return {
-		sqlite: version('better-sqlite3'),
 		sharpMac: optionalVersion('sharp', '@img/sharp-darwin-arm64'),
 		sharpWindows: optionalVersion('sharp', '@img/sharp-win32-x64'),
 		vecWindows: optionalVersion('sqlite-vec', 'sqlite-vec-windows-x64'),
 	};
 }
 
-// process.versions.modules for Node 22/24 and Electron 39/40/41/42.
-// Both desktop targets need the same set of native ABIs.
-const runtimes = [
-	{ runtime: 'node', abi: '127' },
-	{ runtime: 'node', abi: '137' },
-	{ runtime: 'electron', abi: '140' },
-	{ runtime: 'electron', abi: '143' },
-	{ runtime: 'electron', abi: '145' },
-	{ runtime: 'electron', abi: '146' },
-];
-
-export const nativeTargets = runtimes.flatMap((runtime) => [
-	{ ...runtime, platform: 'darwin', arch: 'arm64' },
-	{ ...runtime, platform: 'win32', arch: 'x64' },
-]);
+// The bundle ships better-sqlite3 13 while the npm package stays on 12.
+// Version 13 uses Node-API 10, so one binary per platform loads in every Node
+// (22.14+) and Electron release, including ones that do not exist yet. Version
+// 12 needs a binary per ABI and publishes none for Electron 45. The npm package
+// cannot follow until Node 20 support ends: version 13 crashes there.
+export const bundledSqlite = {
+	version: '13.2.0',
+	integrity:
+		'sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ==',
+	prebuilds: ['darwin-arm64.node', 'win32-x64.node'],
+};
 
 // npm can silently skip host optional dependencies. Verify those files and
 // both platforms' libvips libraries alongside the explicitly staged binaries.

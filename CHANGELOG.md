@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Claude Desktop bundle works with Electron 45.** The `.mcpb` had no SQLite binary for the Electron version in current Claude Desktop, so the server started but could not open its index. The bundle now uses better-sqlite3 13, whose single binary per platform works across Electron and Node versions, and every release runs a search with the packed bundle under Electron 45 before attaching it. The bundle now needs Node 22.14 or newer when it runs outside Claude Desktop. The npm package is unchanged and still supports Node 20.
 - **A configured integration that was never connected says so, once** — `daftari serve` logged `integration google reconcile failed` on every poll when the provider had no authorization, with no reason, so an unfinished setup looked like an outage. It now logs once that the provider is configured but not connected and how to resolve it, and again only if a connection is later lost. Real reconcile failures now name the reason, such as `reconcile failed: discovery failed`, including for queued updates, which logged only `integration queue drain failed`. Reasons come from a fixed list and anything else logs as `unexpected error`, so provider response data still never reaches the log. A queued update for a provider that is not connected is dropped instead of failing the queue on every poll; connecting starts with a full discovery.
 
 ## [3.21.1] - 2026-12-30
