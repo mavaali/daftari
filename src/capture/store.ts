@@ -21,6 +21,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -93,6 +94,23 @@ function parseQueueEntry(value: unknown): QueueEntry | null {
     if (typeof field !== "string" || field.length === 0) return null;
   }
   return { session_id, transcript_path, vault, queued_at } as QueueEntry;
+}
+
+function parseInboxEntry(value: unknown): InboxEntry | null {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.claims)) return null;
+  for (const field of [value.session_id, value.vault, value.run_id, value.captured_at]) {
+    if (typeof field !== "string" || field.length === 0) return null;
+  }
+  for (const claim of value.claims) {
+    if (!isRecord(claim) || !isRecord(claim.proposed_frontmatter)) return null;
+    const { statement, claim_key, said_at } = claim;
+    if (typeof statement !== "string" || statement.trim() === "") return null;
+    if (typeof claim_key !== "string" || typeof claim.proposed_frontmatter.title !== "string") {
+      return null;
+    }
+    if (said_at !== undefined && typeof said_at !== "string") return null;
+  }
+  return value as unknown as InboxEntry;
 }
 
 function parseState(value: unknown): CaptureState | null {
@@ -207,6 +225,38 @@ export function openCaptureStore(dir: string) {
   function writeInbox(entry: InboxEntry): void {
     const name = `${captureId(entry.session_id, entry.vault)}-${entry.from_message}.json`;
     writeJson(join(dir, "inbox", name), entry);
+  }
+
+  /** Captured claims for `vault`, oldest first. Unreadable files are moved aside. */
+  readInbox(vault: string): {
+    entries: Array<{ name: string; entry: InboxEntry }>;
+    rejected: number;
+  } {
+    const wanted = realpathSync(vault);
+    const entries: Array<{ name: string; entry: InboxEntry }> = [];
+    let rejected = 0;
+    for (const name of readdirSync(join(this.dir, "inbox"))) {
+      if (!name.endsWith(".json")) continue;
+      const path = join(this.dir, "inbox", name);
+      let entry: InboxEntry | null = null;
+      try {
+        entry = parseInboxEntry(JSON.parse(readFileSync(path, "utf-8")));
+      } catch {
+        // fall through to rejected
+      }
+      if (entry === null) {
+        renameSync(path, join(this.dir, "rejected", name));
+        rejected++;
+      } else if (entry.vault === wanted) {
+        entries.push({ name, entry });
+      }
+    }
+    entries.sort((a, b) => a.entry.captured_at.localeCompare(b.entry.captured_at));
+    return { entries, rejected };
+  }
+
+  removeInbox(name: string): void {
+    rmSync(join(this.dir, "inbox", name), { force: true });
   }
 
   /** Throws on a damaged file: guessing would re-capture every session. */

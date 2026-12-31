@@ -16,7 +16,7 @@
 
 import { resolve } from "node:path";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { GUEST_ROLE, resolveAccess } from "./access/rbac.js";
+import { type AccessContext, GUEST_ROLE, resolveAccess } from "./access/rbac.js";
 import { materializeEdges } from "./curation/edges.js";
 import { materializeStagedActions } from "./curation/staged-actions.js";
 import { buildMountIndexes } from "./federation/mount-index.js";
@@ -29,6 +29,7 @@ import {
   markIndexError,
   markIndexing,
   markIndexReady,
+  onceIndexReady,
   setIndexProgress,
 } from "./search/index-state.js";
 import {
@@ -244,6 +245,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     watch: config.value.watch,
   });
 
+  // Drafts from `daftari capture run`. Registered after the services start, so a
+  // pending index build is already marked and the save waits for it. Never
+  // delays or fails the server.
+  const captureDir = process.env.DAFTARI_CAPTURE_DIR;
+  if (captureDir) onceIndexReady(() => void landCaptured(captureDir, vaultRoot, access));
+
   // Per-mount index builds run in the background after the canonical vault's
   // services are up (#297, Decision 6): startup-only freshness, no watchers,
   // failures degrade that mount's search rather than the server.
@@ -251,6 +258,28 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   if (mountRegistry) {
     void buildMountIndexes(mountRegistry.mounts.values(), (line) =>
       process.stderr.write(`daftari: ${line}\n`),
+    );
+  }
+}
+
+async function landCaptured(dir: string, vaultRoot: string, access: AccessContext): Promise<void> {
+  try {
+    const [{ CaptureStore }, { landInbox }] = await Promise.all([
+      import("./capture/store.js"),
+      import("./capture/land.js"),
+    ]);
+    const r = await landInbox(new CaptureStore(resolve(dir)), vaultRoot, access);
+    if (r.refused !== undefined) {
+      process.stderr.write(`daftari: capture: nothing saved: ${r.refused}\n`);
+    } else if (r.landed.length + r.repeats + r.failed + r.rejected > 0) {
+      process.stderr.write(
+        `daftari: capture: ${r.landed.length} draft(s) saved, ${r.repeats} repeat(s) skipped, ` +
+          `${r.failed} failed, ${r.rejected} unreadable file(s) moved aside\n`,
+      );
+    }
+  } catch (e) {
+    process.stderr.write(
+      `daftari: warning: capture inbox not saved: ${e instanceof Error ? e.message : String(e)}\n`,
     );
   }
 }
