@@ -140,6 +140,20 @@ describe("checkPair", () => {
     expect(await staged()).toHaveLength(n);
   });
 
+  it("after a rejection, correcting the dates allows the opposite proposal, once", async () => {
+    await checkPair(older, newer, deps);
+    const [a] = await staged();
+    await recordDecision(root, a.id, {
+      status: "rejected",
+      ratifiedAt: "2026-12-30T00:00:00Z",
+      ratifiedBy: "human:test",
+    });
+    [older.created, newer.created] = [newer.created, older.created];
+    expect((await checkPair(older, newer, deps)).outcome).toBe("staged");
+    expect((await checkPair(older, newer, deps)).outcome).toBe("already-handled");
+    expect((await staged()).map((s) => s.targetPath)).toEqual([older.path, newer.path]);
+  });
+
   it("hides a distilled note's generated provenance block from the judge, and nothing else", async () => {
     older.content +=
       "\n\n## Provenance\n\n- **Pipeline:** distill (compile-on-ingest)\n- **Run id:** `r1`\n";
