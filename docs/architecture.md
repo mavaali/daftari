@@ -1080,7 +1080,8 @@ broad auto-write-graduation gates have been met.
   then decides whether the newer replaces the whole older doc. A yes stages
   a `supersede` action for a human to ratify. Under `shadow_mode: true` it
   reports what it would stage and stages nothing. Every pair's outcome is
-  counted in the run report.
+  counted in the run report. Editing a doc's text or its dates queues it
+  again, and a doc whose `valid_from` is in the future waits until that day.
 - **Stage 3 — two-gate envelope.** Before each edge `do()` the loop
   consults a two-gate envelope: an **invariants** gate (refuses to act on
   an edge whose endpoint carries an unresolved tension, missing

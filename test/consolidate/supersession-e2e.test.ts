@@ -20,7 +20,7 @@ vi.mock("../../src/eval/llm.js", async () => ({
 }));
 
 const { runConsolidate } = await import("../../src/consolidate/index.js");
-const { listStagedActions } = await import("../../src/curation/staged-actions.js");
+const { listStagedActions, recordDecision } = await import("../../src/curation/staged-actions.js");
 const { commit } = await import("../../src/utils/git.js");
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -90,4 +90,31 @@ it("finds a replacement written to disk after the index was built", async () => 
   expect(staged.map((a) => (a.proposedDiff as { superseded_by: string }).superseded_by)).toContain(
     "newest.md",
   );
+});
+
+it("after a rejection, correcting only the dates brings the pair back the other way", async () => {
+  const [first] = await run(false);
+  await recordDecision(dir, first.id, {
+    status: "rejected",
+    ratifiedAt: new Date().toISOString(),
+    ratifiedBy: "human:test",
+  });
+  writeFileSync(join(dir, "old.md"), note("Briefing at 7:00", daysAgo(1)));
+  const staged = await run(false);
+  expect(staged.map((a) => a.targetPath)).toEqual(["old.md", "new.md"]);
+  expect(await run(false)).toHaveLength(2);
+});
+
+it("a note that starts in the future is checked once its date arrives", async () => {
+  const dated = (title: string, created: string, validFrom: string) =>
+    note(title, created).replace("ttl_days: 90", `valid_from: ${validFrom}\nttl_days: 90`);
+  writeFileSync(join(dir, "old.md"), dated("Briefing at 7:00", daysAgo(20), daysAgo(20)));
+  writeFileSync(join(dir, "new.md"), dated("Briefing at 6:30", daysAgo(2), daysAgo(-3)));
+  expect(await run(false)).toEqual([]);
+  vi.useFakeTimers({ now: Date.now() + 4 * 86_400_000, toFake: ["Date"] });
+  try {
+    expect((await run(false)).map((a) => a.targetPath)).toEqual(["old.md"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

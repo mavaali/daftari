@@ -635,8 +635,15 @@ async function runSupersessionMode(
       retired: (fm.status !== "canonical" && fm.status !== "draft") || fm.superseded_by !== null,
     });
   }
+  // Dates decide which note is newer, so correcting one is a change to re-check.
+  const checkKey = (d: SupersessionDoc) =>
+    docContentHash([d.validFrom, d.saidAt, d.created, d.content].join("\n"));
+  // A note that starts in the future waits until its date; checking it now would
+  // mark it done before it can replace anything.
+  const today = new Date().toISOString().slice(0, 10);
   const due = [...docs.values()]
-    .filter((d) => !d.retired && checked[d.path] !== docContentHash(d.content))
+    .filter((d) => !d.retired && !(d.validFrom !== null && d.validFrom > today))
+    .filter((d) => checked[d.path] !== checkKey(d))
     .sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
   const queue = due.slice(0, budget).map((d) => d.path);
   // Neighbor search reads the index, which misses notes added outside Daftari
@@ -658,7 +665,8 @@ async function runSupersessionMode(
     { vaultRoot, agent: CONSOLIDATE_AGENT, model, llm, shadowMode },
     // Shadow runs leave no mark, so the first live run still sees every doc.
     (path) => {
-      if (!shadowMode) checked[path] = docContentHash(docs.get(path)?.content ?? "");
+      const doc = docs.get(path);
+      if (!shadowMode && doc) checked[path] = checkKey(doc);
     },
   );
   return ok({ ...pass, queued: queue.length, remaining: due.length - pass.docsChecked });
