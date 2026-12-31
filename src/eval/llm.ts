@@ -78,13 +78,13 @@ export interface LlmClient {
 
 // Models that reject non-default sampling params (temperature/top_p/top_k) with
 // an HTTP 400 ("`temperature` is deprecated for this model"): every Opus,
-// Sonnet and Fable generation from 5 on, plus Opus 4.7/4.8. Haiku 4.5, Sonnet
+// Sonnet, Haiku and Fable generation from 5 on, plus Opus 4.7/4.8. Haiku 4.5, Sonnet
 // 4.6, Opus 4.6 and older accept them. Matches bare ids (claude-sonnet-5-5,
 // optional date or [1m] suffix) and provider-prefixed ones
 // (anthropic/claude-sonnet-5.5). The one place this capability is decided —
 // both transports and completeJsonWithRetry's retry nudge consult it.
 const REJECTS_SAMPLING_PARAMS =
-  /(?:^|[/.])claude-(?:(?:opus|sonnet|fable)-(?:[5-9]|\d{2,})(?:[-.]\d+)*|opus-4[-.][78])(?=$|[^\d])/i;
+  /(?:^|[/.])claude-(?:(?:opus|sonnet|haiku|fable)-(?:[5-9]|\d{2,})(?:[-.]\d+)*|opus-4[-.][78])(?=$|[^\d])/i;
 
 export function modelRejectsSamplingParams(model: string): boolean {
   return REJECTS_SAMPLING_PARAMS.test(model);
@@ -319,6 +319,11 @@ export async function completeJsonWithRetry(
 
   const first = await complete({ ...opts, system: sysWithSchema });
   if (!first.ok) return first;
+  // A safety decline is a 200 with no usable text. Re-asking for JSON would be
+  // declined again and then reported as a parse error, so say what happened.
+  if (first.value.stop_reason === "refusal") {
+    return err({ kind: "llm", message: `${opts.model} declined the request`, retryable: false });
+  }
   try {
     // First-try success: viaRetry:false, effective temp = the requested temp
     // (which is exactly what the underlying complete() reported). servedModel

@@ -38,7 +38,7 @@ Add the integration and distill blocks to `.daftari/config.yaml`. Values in
 
 ```yaml
 distill:
-  model: claude-haiku-4-5
+  model: claude-haiku-5-5
   estimated_usd_per_call: 0.01
 
 roles:

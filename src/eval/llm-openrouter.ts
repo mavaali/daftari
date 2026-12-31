@@ -95,7 +95,11 @@ interface OpenRouterChatResponse {
 // Map OpenAI-style finish_reason onto Anthropic's stop_reason vocabulary so
 // recorded traces don't mix vocabularies across transports; unknown values
 // pass through transport-native.
-const FINISH_TO_STOP: Record<string, string> = { stop: "end_turn", length: "max_tokens" };
+const FINISH_TO_STOP: Record<string, string> = {
+  stop: "end_turn",
+  length: "max_tokens",
+  content_filter: "refusal",
+};
 
 // Some providers return message.content as an array of typed parts rather
 // than a string. Join the text parts — the same semantics as the anthropic
@@ -205,7 +209,10 @@ export function createOpenRouterClient(opts?: {
       });
       if (!json.ok) return json;
       const choice = json.value.choices?.[0];
-      const text = flattenContent(choice?.message?.content);
+      const finish = choice?.finish_reason;
+      // A declined request can carry null content; pass it on as a refusal.
+      const text =
+        flattenContent(choice?.message?.content) ?? (finish === "content_filter" ? "" : undefined);
       if (text === undefined) {
         return err({
           kind: "llm",
@@ -213,7 +220,6 @@ export function createOpenRouterClient(opts?: {
           retryable: false,
         });
       }
-      const finish = choice?.finish_reason;
       return ok({
         text,
         input_tokens: json.value.usage?.prompt_tokens ?? 0,

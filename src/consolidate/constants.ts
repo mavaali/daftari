@@ -45,10 +45,10 @@ export const CONSOLIDATE_BIRTH_TOP_K = 20;
 // at most one LLM call.
 export const CONSOLIDATE_SUPERSESSION_TOP_K = 10;
 
-// Default LLM model for re-derivation. Haiku 4.5 — cheapest tier where the
+// Default LLM model for re-derivation. Haiku 5.5 — cheapest tier where the
 // task is "detect derivation," not "subtle reasoning." Override via the
 // DAFTARI_CONSOLIDATE_MODEL env var when calibrating against bigger models.
-export const CONSOLIDATE_DEFAULT_MODEL = "claude-haiku-4-5-20251001";
+export const CONSOLIDATE_DEFAULT_MODEL = "claude-haiku-5-5";
 
 // The agent principal Stage 2 attributes its writes to (spec §8). The server
 // is started as `--user agent:curation-loop --role curation-loop`; this string
@@ -76,28 +76,32 @@ export const CONSOLIDATE_DECORRELATION_MIN_LIFT = 0.05;
 // real-prose gate's 85% directional kill condition.
 export const CONSOLIDATE_DIRECTION_MIN_ACCURACY = 0.85;
 
-// LLM pricing — USD per million tokens, current as of 2026-06-16 for
-// claude-haiku-4-5-20251001. VERIFY against current pricing before reading the
+// LLM pricing — USD per million tokens. VERIFY against current pricing before reading the
 // cost-USD figure as gospel; this table is a recoverable mistake (the raw
 // token counts ARE logged into the shadow journal, so historical sessions can
 // be re-costed when prices move). Override per-model via the table; unknown
-// models fall back to Haiku pricing with a flag in the report.
+// models fall back to Haiku 4.5 pricing with a flag in the report — not to the
+// default model's: Haiku 5.5 is 10x cheaper, so it would under-estimate an
+// unknown model's spend.
 export const CONSOLIDATE_PRICING_PER_MTOKEN: Record<string, { input: number; output: number }> = {
   "claude-haiku-4-5-20251001": { input: 1.0, output: 5.0 },
   "claude-sonnet-4-6": { input: 3.0, output: 15.0 },
   "claude-opus-4-8": { input: 5.0, output: 25.0 },
+  // Haiku 5.5's rate for prompts up to 100K tokens; longer prompts cost 5x this.
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+  "anthropic/claude-haiku-5.5": { input: 0.1, output: 0.5 },
   // Current models (2026-10-25).
   "claude-opus-5-5": { input: 4.0, output: 20.0 },
   "claude-sonnet-5-5": { input: 2.0, output: 10.0 },
   "claude-haiku-4-5": { input: 1.0, output: 5.0 },
   "claude-fable-5-1": { input: 10.0, output: 50.0 },
-  // OpenRouter slug for the same Haiku model (passthrough pricing).
+  // OpenRouter slug for Haiku 4.5 (passthrough pricing).
   "anthropic/claude-haiku-4.5": { input: 1.0, output: 5.0 },
 };
 
 // Default model on the openrouter transport — the same Haiku the anthropic
 // default resolves to, addressed by its OpenRouter slug.
-export const CONSOLIDATE_DEFAULT_MODEL_OPENROUTER = "anthropic/claude-haiku-4.5";
+export const CONSOLIDATE_DEFAULT_MODEL_OPENROUTER = "anthropic/claude-haiku-5.5";
 
 // True when the model has its own pricing row (vs falling back to Haiku rates).
 export function isModelPriced(model: string): boolean {
