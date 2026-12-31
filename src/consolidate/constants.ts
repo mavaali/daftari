@@ -41,6 +41,10 @@ export const CONSOLIDATE_PANEL_SIZE = 2;
 // (spec §4.0). 20 = the K in the §10.2 recall@20 kill condition.
 export const CONSOLIDATE_BIRTH_TOP_K = 20;
 
+// Supersession mode: nearest neighbors compared per new or changed doc. Each is
+// at most one LLM call.
+export const CONSOLIDATE_SUPERSESSION_TOP_K = 10;
+
 // Default LLM model for re-derivation. Haiku 4.5 — cheapest tier where the
 // task is "detect derivation," not "subtle reasoning." Override via the
 // DAFTARI_CONSOLIDATE_MODEL env var when calibrating against bigger models.

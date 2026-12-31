@@ -20,11 +20,12 @@ import { existsSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { type DerivesFromEdge, listEdges } from "../curation/edges.js";
 import { addTension, listTensions } from "../curation/tension.js";
-import { loadDocuments } from "../curation/vault-docs.js";
+import { type LoadedDoc, loadDocuments } from "../curation/vault-docs.js";
 import type { LlmClient } from "../eval/llm.js";
 import { type LlmTransport, resolveTransport } from "../eval/llm-openrouter.js";
 import { createTransportClient } from "../eval/transport.js";
 import { err, ok, type Result } from "../frontmatter/types.js";
+import { reindexVault } from "../search/reindex.js";
 import { vaultSearchRelated } from "../tools/search.js";
 import { loadConfig } from "../utils/config.js";
 import { changedSince, log as gitLog, isGitRepo } from "../utils/git.js";
@@ -44,6 +45,7 @@ import {
   CONSOLIDATE_DEFAULT_MODEL,
   CONSOLIDATE_DEFAULT_MODEL_OPENROUTER,
   CONSOLIDATE_PANEL_SIZE,
+  CONSOLIDATE_SUPERSESSION_TOP_K,
   estimateCostUSD,
   isModelPriced,
 } from "./constants.js";
@@ -57,7 +59,12 @@ import {
   type RevisionOutcome,
   revisionPanel,
 } from "./revision.js";
-import { readConsolidateState, writeConsolidateState } from "./state.js";
+import { docContentHash, readConsolidateState, writeConsolidateState } from "./state.js";
+import {
+  runSupersessionPass,
+  type SupersessionDoc,
+  type SupersessionPassResult,
+} from "./supersession.js";
 
 const HELP = `daftari consolidate — cortex loop scheduler + Component A (explicit live-or-shadow posture).
 
@@ -92,6 +99,12 @@ Modes (--mode, default 'scan'):
   revision  Stage 2: cast an M-vote panel on each due edge, emit edge_observe
             (survives) or edge_contest (fails) per vote.
   both      birth then revision (the full pass).
+  supersession
+            Compare each new or changed doc, newest first, with its
+            ${CONSOLIDATE_SUPERSESSION_TOP_K} nearest neighbors. Where the newer replaces the older, stage a
+            'supersede' action for a human to ratify. Takes --budget docs per
+            run, at most ${CONSOLIDATE_SUPERSESSION_TOP_K} LLM calls each. Not part of 'both'. Under
+            shadow_mode: true it reports what it would stage and stages nothing.
 
 Stage 2 modes call the LLM and emit edge writes. Under shadow_mode: true those
 writes go to .daftari/shadow-actions.jsonl, not .daftari/edges.jsonl. With
@@ -147,8 +160,14 @@ function canon(p: string): string {
   return posix.normalize(p).replace(/^\.\//, "");
 }
 
-type Mode = "scan" | "birth" | "revision" | "both";
-const VALID_MODES: ReadonlySet<string> = new Set(["scan", "birth", "revision", "both"]);
+type Mode = "scan" | "birth" | "revision" | "both" | "supersession";
+const VALID_MODES: ReadonlySet<string> = new Set([
+  "scan",
+  "birth",
+  "revision",
+  "both",
+  "supersession",
+]);
 
 // Transport-aware LLM construction. The key check runs before the constructor
 // so a missing key fails fast with a clear message rather than the client's
@@ -382,6 +401,30 @@ export async function runConsolidate(argv: string[]): Promise<number> {
       }
       const admit = admitRes.value.admit;
 
+      if (mode === "supersession") {
+        const passRes = await runSupersessionMode(
+          docsRes.value,
+          state.supersessionChecked,
+          budget,
+          llm,
+          vaultRoot,
+          model,
+          stage2.shadowMode,
+        );
+        if (!passRes.ok) {
+          process.stderr.write(`consolidate: supersession: ${passRes.error.message}\n`);
+          return 3;
+        }
+        const pass = passRes.value;
+        stage2.llmCalls += pass.llmCalls;
+        stage2.inputTokens += pass.inputTokens;
+        stage2.outputTokens += pass.outputTokens;
+        for (const e of pass.errors) process.stderr.write(`consolidate: supersession: ${e}\n`);
+        const counts = Object.entries(pass.counts).map(([k, n]) => `${k} ${n}`);
+        report += `  supersession: docs ${pass.docsChecked}/${pass.queued} checked, ${pass.remaining} left | pairs: ${counts.join(" | ") || "none"}\n`;
+        for (const d of pass.details) report += `    ${d}\n`;
+      }
+
       if (mode === "birth" || mode === "both") {
         const cap = maxBirths.value ?? Number.POSITIVE_INFINITY;
         const birthOnly = birthItems
@@ -568,6 +611,57 @@ function emptyStage2(): Stage2Result {
     journalWriteFailures: 0,
     shadowMode: false,
   };
+}
+
+async function runSupersessionMode(
+  loaded: LoadedDoc[],
+  checked: Record<string, string>,
+  budget: number,
+  llm: LlmClient,
+  vaultRoot: string,
+  model: string,
+  shadowMode: boolean,
+): Promise<Result<SupersessionPassResult & { queued: number; remaining: number }, Error>> {
+  const docs = new Map<string, SupersessionDoc>();
+  for (const d of loaded) {
+    const fm = d.frontmatter;
+    const path = canon(d.path);
+    docs.set(path, {
+      path,
+      content: d.content,
+      validFrom: fm.valid_from,
+      saidAt: fm.said_at ?? null,
+      created: fm.created,
+      retired: (fm.status !== "canonical" && fm.status !== "draft") || fm.superseded_by !== null,
+    });
+  }
+  const due = [...docs.values()]
+    .filter((d) => !d.retired && checked[d.path] !== docContentHash(d.content))
+    .sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
+  const queue = due.slice(0, budget).map((d) => d.path);
+  // Neighbor search reads the index, which misses notes added outside Daftari
+  // since it was built. Unchanged text reuses its cached embedding.
+  if (queue.length > 0) {
+    const indexed = await reindexVault(vaultRoot);
+    if (!indexed.ok) return indexed;
+  }
+  const pass = await runSupersessionPass(
+    queue,
+    docs,
+    async (path) => {
+      const r = await vaultSearchRelated(vaultRoot, {
+        path,
+        limit: CONSOLIDATE_SUPERSESSION_TOP_K,
+      });
+      return r.ok ? ok(r.value.hits.map((h) => canon(h.path))) : r;
+    },
+    { vaultRoot, agent: CONSOLIDATE_AGENT, model, llm, shadowMode },
+    // Shadow runs leave no mark, so the first live run still sees every doc.
+    (path) => {
+      if (!shadowMode) checked[path] = docContentHash(docs.get(path)?.content ?? "");
+    },
+  );
+  return ok({ ...pass, queued: queue.length, remaining: due.length - pass.docsChecked });
 }
 
 async function runBirthLoop(

@@ -1072,6 +1072,15 @@ broad auto-write-graduation gates have been met.
   side mode measures the elicitation prompt's direction-recovery
   accuracy against a ground-truth fixture (PASS gate ≥ 85%, exit 6 on
   fail).
+- **Supersession proposals.** `--mode supersession` compares each new or
+  changed doc with its 10 nearest neighbors by search, not by
+  `derives_from`: an outdated note and its replacement rarely depend on
+  each other. A pair is ordered on one date both docs carry (`valid_from`,
+  then `said_at`, then `created` when neither has the others); an LLM judge
+  then decides whether the newer replaces the whole older doc. A yes stages
+  a `supersede` action for a human to ratify. Under `shadow_mode: true` it
+  reports what it would stage and stages nothing. Every pair's outcome is
+  counted in the run report.
 - **Stage 3 — two-gate envelope.** Before each edge `do()` the loop
   consults a two-gate envelope: an **invariants** gate (refuses to act on
   an edge whose endpoint carries an unresolved tension, missing

@@ -13,10 +13,12 @@ export interface ConsolidateState {
   lastConsolidationCommit: string | null;
   // canonical vault-relative doc path → content hash at last birth-processing.
   birthProcessed: Record<string, string>;
+  // Same shape, for the last supersession check.
+  supersessionChecked: Record<string, string>;
 }
 
 function emptyState(): ConsolidateState {
-  return { lastConsolidationCommit: null, birthProcessed: {} };
+  return { lastConsolidationCommit: null, birthProcessed: {}, supersessionChecked: {} };
 }
 
 export function consolidateStatePath(vaultRoot: string): string {
@@ -37,6 +39,7 @@ export function readConsolidateState(vaultRoot: string): ConsolidateState {
     return {
       lastConsolidationCommit: raw.lastConsolidationCommit ?? null,
       birthProcessed: raw.birthProcessed ?? {},
+      supersessionChecked: raw.supersessionChecked ?? {},
     };
   } catch {
     return emptyState();

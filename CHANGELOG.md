@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`daftari consolidate --mode supersession` proposes replacements for outdated notes.** It compares each new or changed note with its 10 most similar notes and, where the newer one replaces the older, stages a `supersede` action for you to approve. Nothing is superseded without approval, and a pair you reject is not proposed again. It suits short, single-claim notes: a long note that is only partly out of date is left alone, and notes over 6,000 characters are skipped. Each run takes up to `--budget` notes and makes at most 10 LLM calls per note. It is not part of `--mode both`. With `shadow_mode: true` it lists what it would propose and stages nothing.
+
 ### Fixed
 
 - **A configured integration that was never connected says so, once** — `daftari serve` logged `integration google reconcile failed` on every poll when the provider had no authorization, with no reason, so an unfinished setup looked like an outage. It now logs once that the provider is configured but not connected and how to resolve it, and again only if a connection is later lost. Real reconcile failures now name the reason, such as `reconcile failed: discovery failed`, including for queued updates, which logged only `integration queue drain failed`. Reasons come from a fixed list and anything else logs as `unexpected error`, so provider response data still never reaches the log. A queued update for a provider that is not connected is dropped instead of failing the queue on every poll; connecting starts with a full discovery.

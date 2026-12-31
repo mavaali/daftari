@@ -1013,6 +1013,15 @@ recall@K evaluation, and a <code>--report decorrelation --fixture &#x3C;path></c
 side mode measures the elicitation prompt's direction-recovery
 accuracy against a ground-truth fixture (PASS gate ≥ 85%, exit 6 on
 fail).</li>
+<li><strong>Supersession proposals.</strong> <code>--mode supersession</code> compares each new or
+changed doc with its 10 nearest neighbors by search, not by
+<code>derives_from</code>: an outdated note and its replacement rarely depend on
+each other. A pair is ordered on one date both docs carry (<code>valid_from</code>,
+then <code>said_at</code>, then <code>created</code> when neither has the others); an LLM judge
+then decides whether the newer replaces the whole older doc. A yes stages
+a <code>supersede</code> action for a human to ratify. Under <code>shadow_mode: true</code> it
+reports what it would stage and stages nothing. Every pair's outcome is
+counted in the run report.</li>
 <li><strong>Stage 3 — two-gate envelope.</strong> Before each edge <code>do()</code> the loop
 consults a two-gate envelope: an <strong>invariants</strong> gate (refuses to act on
 an edge whose endpoint carries an unresolved tension, missing
