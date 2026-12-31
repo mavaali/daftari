@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`daftari consolidate --mode supersession` proposes replacements for outdated notes.** It compares each new or changed note with its 10 most similar notes and, where the newer one replaces the older, stages a `supersede` action for you to approve. Nothing is superseded without approval, and a proposal you reject is not made again. If you later correct the dates so that the other note is the newer one, the opposite proposal can be made once. It suits short, single-claim notes: a long note that is only partly out of date is left alone, and notes over 6,000 characters are skipped. Each run takes up to `--budget` notes and makes at most 10 LLM calls per note. It is not part of `--mode both`. With `shadow_mode: true` it lists what it would propose and stages nothing.
+
 ### Changed
 
 - **`daftari consolidate` now defaults to Claude Haiku 5.5** on both the Anthropic and OpenRouter transports (was Haiku 4.5). To stay on the old model, set `DAFTARI_CONSOLIDATE_MODEL` to `claude-haiku-4-5-20251001`, or `anthropic/claude-haiku-4.5` on OpenRouter. Daftari no longer sends a temperature to Haiku 5.5, which rejects it, and a request the model declines is now reported as declined rather than as a JSON parse error. Cost estimates include Haiku 5.5; a model missing from the price table is still estimated at Haiku 4.5 rates.
