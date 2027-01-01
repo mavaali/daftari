@@ -5,6 +5,7 @@
 
 import { err, ok, type Result } from "../frontmatter/types.js";
 import { createAnthropicClient, type LlmClient } from "./llm.js";
+import { createOllamaClient } from "./llm-ollama.js";
 import { createOpenRouterClient, type LlmTransport, ollamaBaseUrl } from "./llm-openrouter.js";
 
 // Every caller (distill, sleep,
@@ -20,7 +21,7 @@ export function createTransportClient(transport: LlmTransport): Result<LlmClient
   try {
     if (transport === "anthropic") return ok(createAnthropicClient());
     if (transport === "openrouter") return ok(createOpenRouterClient());
-    return ok(createOpenRouterClient({ baseUrl: ollamaBaseUrl(), apiKey: "ollama" }));
+    return ok(createOllamaClient(ollamaBaseUrl()));
   } catch (e) {
     return err(e instanceof Error ? e : new Error(String(e)));
   }

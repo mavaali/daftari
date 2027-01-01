@@ -56,10 +56,9 @@ it("captures while a session has the vault open, and leaves the vault alone", as
       res.setHeader("content-type", "application/json");
       res.end(
         JSON.stringify({
-          id: "x",
           model: "stub",
-          choices: [{ finish_reason: "stop", message: { role: "assistant", content } }],
-          usage: { prompt_tokens: 1, completion_tokens: 1 },
+          message: { role: "assistant", content },
+          done_reason: "stop",
         }),
       );
     });
