@@ -173,11 +173,23 @@ describe("landInbox", () => {
     expect(drafts()).toHaveLength(0);
   });
 
-  it("moves a malformed file aside and saves the rest", async () => {
+  it("moves malformed and empty claims aside and saves the rest", async () => {
     deliver(["One fact."]);
+    deliver(["  "], {}, "s2");
     writeFileSync(join(store.dir, "inbox", "bad.json"), '{"version":1,"claims":[{}]}');
-    expect(await land()).toMatchObject({ rejected: 1, failed: 0 });
+    expect(await land()).toMatchObject({ rejected: 2, failed: 0 });
     expect(drafts()).toHaveLength(1);
+    expect(inboxCount()).toBe(0);
+    expect(readdirSync(join(store.dir, "rejected"))).toHaveLength(2);
+  });
+
+  it("credits a repeated fact to the session that was captured first", async () => {
+    // File names are hashes, so eight of them are in the right order by luck 1 time in 40,320.
+    const sessions = Array.from({ length: 8 }, (_, i) => `session-${i}`);
+    for (const s of sessions) deliver(["Launch is March 17."], {}, s);
+    expect(store.readInbox(vault).entries.map((e) => e.entry.session_id)).toEqual(sessions);
+    const [path] = (await land()).landed;
+    expect(readFileSync(join(vault, path as string), "utf-8")).toContain("session-session-0#");
   });
 
   it("cannot be steered outside captured/ by a hostile claim", async () => {
