@@ -311,6 +311,17 @@ describe("runCapture", () => {
     expect(inbox()[0]).toMatchObject({ from_message: 0, to_message: 60 });
   });
 
+  it("makes no call and saves nothing if the lock is lost before the first one", async () => {
+    queue("s1", ["hi"]);
+    const screen = (text: string) => {
+      writeFileSync(join(store.dir, "worker.lock"), "1 other");
+      return ok({ text, found: {} });
+    };
+    expect(await run({ screen })).toBeNull();
+    expect(sent).toHaveLength(0);
+    expect(readdirSync(store.dir)).not.toContain("state.json");
+  });
+
   it.each(["answers", "throws"])(
     "saves nothing once it lost the lock and the model %s",
     async (how) => {
@@ -346,6 +357,14 @@ describe("runCapture", () => {
     expect((await run())?.sessions[0]?.outcome).toBe("waiting");
     day = "2027-01-01";
     expect((await run())?.sessions[0]?.outcome).toBe("failed");
+  });
+
+  it("says so when a part held more claims than the limit allows", async () => {
+    queue("s1", ["hi"]);
+    reply = () => Array.from({ length: 60 }, (_, i) => `Claim ${i}.`);
+    const session = (await run())?.sessions[0];
+    expect(session).toMatchObject({ outcome: "captured", claims: 50 });
+    expect(session?.reason).toMatch(/claim limit/);
   });
 
   it("does nothing while another worker runs", async () => {

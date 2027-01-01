@@ -89,6 +89,12 @@ describe("createOllamaClient", () => {
     expect(failed.ok ? {} : failed.error).not.toHaveProperty("answered");
   });
 
+  it("does not multiply retries when it falls back", async () => {
+    const { calls, client } = setup([404, "not found"], [500, {}]);
+    expect((await client.complete(ask("q"))).ok).toBe(false);
+    expect(calls.filter((c) => c.url.endsWith("/api/chat"))).toHaveLength(1);
+  }, 120_000);
+
   it("uses the OpenAI-compatible address when there is no native API", async () => {
     const { calls, client } = setup(
       [404, "not found"],

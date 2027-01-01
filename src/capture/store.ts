@@ -243,7 +243,13 @@ export function openCaptureStore(dir: string) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         writeFileSync(path, token, { flag: "wx", mode: 0o600 });
-        const held = () => existsSync(path) && readFileSync(path, "utf-8") === token;
+        const held = () => {
+          try {
+            return readFileSync(path, "utf-8") === token;
+          } catch {
+            return false; // gone, or replaced by something unreadable
+          }
+        };
         return {
           renew: () => {
             if (!held()) return false;
