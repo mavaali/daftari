@@ -26,9 +26,10 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ExtractedClaim } from "../distill/extract.js";
 import { sha256Hex } from "../utils/hash.js";
+import { realpathConfined } from "../utils/realpath-confine.js";
 
 export interface QueueEntry {
   session_id: string;
@@ -104,6 +105,15 @@ function lockIsLive(path: string): boolean {
     // EPERM: the process exists but belongs to someone else.
     return (e as NodeJS.ErrnoException).code === "EPERM";
   }
+}
+
+/** Whether `dir`, which may not exist yet, is the vault or inside it. */
+export function isInsideVault(dir: string, vault: string): boolean {
+  const from = realpathConfined(resolve(vault));
+  const to = realpathConfined(resolve(dir));
+  if (from === null || to === null) return true; // cannot tell, so refuse
+  const rel = relative(from, to);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
 /** Open the capture folder at `dir`, creating it if needed. */

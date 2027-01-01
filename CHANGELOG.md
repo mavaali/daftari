@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`daftari capture` extracts claims from ended Claude Code sessions.** `capture add` queues a session file and `capture run` writes the claims it finds to an inbox folder outside the vault. It uses the model in the vault's `distill:` block, on Ollama or with your own API key, and `max_llm_calls` is its daily limit. Known secret formats are removed before the model sees the text. Nothing runs automatically yet, and nothing reaches the vault yet.
+- **`daftari capture` extracts claims from ended Claude Code sessions.** `capture add` queues a session file and `capture run` writes the claims it finds to an inbox folder outside the vault. It uses the model in the vault's `distill:` block, on Ollama or with your own API key, and `max_llm_calls` limits how many parts of sessions it sends per day, not counting retries. Known secret formats are removed before the model sees the text. Nothing runs automatically yet, and nothing reaches the vault yet.
 
 ### Fixed
 

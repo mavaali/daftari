@@ -17,6 +17,7 @@ import {
   type CaptureState,
   type CaptureStore,
   captureId,
+  isInsideVault,
   type QueueEntry,
   type SessionState,
 } from "./store.js";
@@ -125,6 +126,10 @@ async function captureSession(
   if (!existsSync(entry.transcript_path)) {
     return { ...report(entry, "failed", "transcript file is missing"), keep: false };
   }
+  if (isInsideVault(store.dir, entry.vault)) {
+    const reason = "the capture folder is inside the vault; move it out";
+    return { ...report(entry, "waiting", reason), keep: true };
+  }
   const resolved = deps.resolveClient(entry.vault);
   if (!resolved.ok) return { ...report(entry, "waiting", resolved.error.message), keep: true };
   const { client, config } = resolved.value;
@@ -140,7 +145,7 @@ async function captureSession(
   for (const message of all.slice(start)) {
     const screened = deps.screen(message.text);
     if (!screened.ok) {
-      return { ...report(entry, "failed", "secret screen failed; not captured"), keep: false };
+      return { ...report(entry, "waiting", "secret screen failed; not captured"), keep: true };
     }
     redacted += total(screened.value);
     messages.push({ ...message, text: screened.value.text });
@@ -162,6 +167,7 @@ async function captureSession(
       break;
     }
     state.calls++;
+    store.writeState(state); // before the call, so a killed run still counts it
     const outcome = await extractClaims([chunk], client, {
       model: config.model,
       maxClaims: resolveMaxClaims(config.maxClaims, 1),

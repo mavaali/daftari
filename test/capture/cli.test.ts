@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +67,26 @@ describe("daftari capture", () => {
     expect(await runCaptureCli(["add", missing, "--vault", vault, "--dir", dir])).toBe(2);
     expect(await runCaptureCli(["add", session, "--vault", missing, "--dir", dir])).toBe(2);
     expect(readdirSync(root)).not.toContain("capture");
+  });
+
+  it("refuses a capture folder that is the vault or inside it, and creates nothing", async () => {
+    const link = join(root, "link");
+    symlinkSync(vault, link);
+    for (const inside of [vault, join(vault, "a", "b"), join(link, "a")]) {
+      expect(await runCaptureCli(["add", session, "--vault", vault, "--dir", inside])).toBe(2);
+    }
+    expect(errors).toMatch(/inside the vault/);
+    expect(readdirSync(vault)).toEqual([]);
+  });
+
+  it("refuses a capture folder whose real location cannot be worked out", async () => {
+    const argv = ["add", session, "--vault", vault, "--dir", join(session, "x")];
+    expect(await runCaptureCli(argv)).toBe(2);
+  });
+
+  it("accepts a folder beside the vault whose name starts the same", async () => {
+    const argv = ["add", session, "--vault", vault, "--dir", `${vault}-capture`];
+    expect(await runCaptureCli(argv)).toBe(0);
   });
 
   it("queues a session under the id in its file name", async () => {

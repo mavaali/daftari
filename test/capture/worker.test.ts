@@ -20,6 +20,7 @@ let inCallInputCap: number;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "capture-worker-"));
   store = openCaptureStore(join(root, "capture"));
+  mkdirSync(join(root, "vault"));
   sent = [];
   reply = () => ["We chose Postgres for billing."];
   day = "2026-12-31";
@@ -71,7 +72,7 @@ function queue(id: string, texts: string[], at = "2026-12-31T10:00:00.000Z"): vo
   store.enqueue({
     session_id: id,
     transcript_path: join(root, `${id}.jsonl`),
-    vault: root,
+    vault: join(root, "vault"),
     queued_at: at,
   });
 }
@@ -120,7 +121,28 @@ describe("runCapture", () => {
     const status = await run({ screen: () => err(new Error("boom")) });
     expect(sent).toHaveLength(0);
     expect(inbox()).toHaveLength(0);
-    expect(status?.sessions[0]).toMatchObject({ outcome: "failed" });
+    expect(status?.sessions[0]).toMatchObject({ outcome: "waiting" });
+    expect(waiting()).toBe(1);
+  });
+
+  it("counts a call before making it, so a killed run cannot exceed the daily limit", async () => {
+    queue("s1", texts(60));
+    const saved: number[] = [];
+    reply = () => {
+      saved.push(JSON.parse(readFileSync(join(store.dir, "state.json"), "utf-8")).calls);
+      return ["A part."];
+    };
+    await run();
+    expect(saved).toEqual([1, 2]);
+  });
+
+  it("refuses a session whose vault holds the capture folder", async () => {
+    transcript("s1", ["hi"]);
+    const path = join(root, "s1.jsonl");
+    store.enqueue({ session_id: "s1", transcript_path: path, vault: root, queued_at: day });
+    expect((await run())?.sessions[0]).toMatchObject({ outcome: "waiting" });
+    expect((await run())?.sessions[0]?.reason).toMatch(/inside the vault/);
+    expect(sent).toHaveLength(0);
   });
 
   it("never records transcript text, even when the model's error quotes it", async () => {

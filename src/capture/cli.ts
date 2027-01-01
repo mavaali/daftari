@@ -8,7 +8,7 @@ import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { resolveDistillClient } from "../distill/index.js";
 import { directoryExists } from "../storage/local.js";
-import { openCaptureStore } from "./store.js";
+import { isInsideVault, openCaptureStore } from "./store.js";
 import { runCapture } from "./worker.js";
 
 const CAPTURE_USAGE = `daftari capture — extract claims from ended Claude Code sessions.
@@ -27,7 +27,8 @@ Options:
                       DAFTARI_LLM_TRANSPORT sets the default.
 
 The model comes from the vault's 'distill:' config block, and 'max_llm_calls'
-there is the most calls 'run' makes per day. Session text goes to that model's
+there is the most parts of sessions 'run' sends per day. A part whose request
+fails or returns bad JSON can be sent again without counting twice. Session text goes to that model's
 provider, or stays on this machine with ollama. Known secret formats are removed
 first; a secret in an unknown format is not.
 
@@ -67,6 +68,9 @@ export async function runCaptureCli(argv: string[]): Promise<number> {
       if (!existsSync(file)) return usageError(`session file not found: ${file}`);
       if (!(await directoryExists(values.vault))) {
         return usageError(`vault directory not found: ${values.vault}`);
+      }
+      if (isInsideVault(dir, values.vault)) {
+        return usageError("the capture folder must not be inside the vault");
       }
       openCaptureStore(resolve(dir)).enqueue({
         // Claude Code names a transcript after its session id.
