@@ -154,6 +154,7 @@ async function captureSession(
   let stopped: string | undefined;
   let modelDown = false;
   let next = 0;
+  let failedDays = [...session.failed_days];
   while (next < messages.length) {
     const chunk = nextPart(messages, next, config.inCallInputCap);
     if (state.calls >= config.maxLlmCalls) {
@@ -167,8 +168,8 @@ async function captureSession(
       inCallInputCap: config.inCallInputCap,
     });
     if (outcome.chunkErrors.length > 0) {
-      if (!session.failed_days.includes(today)) session.failed_days.push(today);
-      if (session.failed_days.length < MAX_FAILED_DAYS) {
+      if (!failedDays.includes(today)) failedDays.push(today);
+      if (failedDays.length < MAX_FAILED_DAYS) {
         // The model's own message can quote the session, so it is not recorded.
         stopped = "a model call failed; will retry";
         modelDown = next === 0;
@@ -185,8 +186,7 @@ async function captureSession(
       else secretClaims++;
     }
     next += chunk.messages.length;
-    session.messages = start + next;
-    session.failed_days = [];
+    failedDays = [];
   }
 
   if (claims.length > 0) {
@@ -197,10 +197,15 @@ async function captureSession(
       run_id: `capture-${randomUUID()}`,
       captured_at: deps.now().toISOString(),
       from_message: start,
-      to_message: session.messages,
+      to_message: start + next,
       claims,
     });
   }
+
+  // Progress moves only once the claims are saved. If anything above throws, the
+  // next run reads these messages again.
+  session.messages = start + next;
+  session.failed_days = failedDays;
 
   if (stopped !== undefined) problems.push(stopped);
   if (skippedParts > 0) problems.push(`${skippedParts} part(s) skipped after repeated failures`);

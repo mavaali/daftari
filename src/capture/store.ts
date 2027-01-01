@@ -92,18 +92,31 @@ function parseState(value: unknown): CaptureState | null {
   return value as unknown as CaptureState;
 }
 
-export class CaptureStore {
-  constructor(readonly dir: string) {
-    for (const sub of ["", "queue", "inbox", "rejected"]) {
-      const path = join(dir, sub);
-      mkdirSync(path, { recursive: true, mode: 0o700 });
-      chmodSync(path, 0o700); // mkdir leaves an existing directory's mode alone
-    }
+function lockIsLive(path: string): boolean {
+  try {
+    if (Date.now() - statSync(path).mtimeMs > LOCK_STALE_MS) return false;
+    const pid = Number.parseInt(readFileSync(path, "utf-8"), 10);
+    // Empty: another worker has created it and not yet written its id.
+    if (!Number.isInteger(pid) || pid <= 0) return true;
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // EPERM: the process exists but belongs to someone else.
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Open the capture folder at `dir`, creating it if needed. */
+export function openCaptureStore(dir: string) {
+  for (const sub of ["", "queue", "inbox", "rejected"]) {
+    const path = join(dir, sub);
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    chmodSync(path, 0o700); // mkdir leaves an existing directory's mode alone
   }
 
   // Temp file then rename: a reader never sees a partial file by its real name.
-  private writeJson(path: string, value: unknown): void {
-    const tmp = join(this.dir, `.tmp-${randomUUID()}`);
+  function writeJson(path: string, value: unknown): void {
+    const tmp = join(dir, `.tmp-${randomUUID()}`);
     try {
       writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
       renameSync(tmp, path);
@@ -113,18 +126,18 @@ export class CaptureStore {
     }
   }
 
-  enqueue(entry: QueueEntry): void {
+  function enqueue(entry: QueueEntry): void {
     const name = `${captureId(entry.session_id, entry.vault)}.json`;
-    this.writeJson(join(this.dir, "queue", name), entry);
+    writeJson(join(dir, "queue", name), entry);
   }
 
   /** Waiting sessions, oldest first. Unreadable files are moved to rejected/. */
-  readQueue(): { entries: QueueEntry[]; rejected: number } {
+  function readQueue(): { entries: QueueEntry[]; rejected: number } {
     const entries: QueueEntry[] = [];
     let rejected = 0;
-    for (const name of readdirSync(join(this.dir, "queue"))) {
+    for (const name of readdirSync(join(dir, "queue"))) {
       if (!name.endsWith(".json")) continue;
-      const path = join(this.dir, "queue", name);
+      const path = join(dir, "queue", name);
       let entry: QueueEntry | null = null;
       try {
         entry = parseQueueEntry(JSON.parse(readFileSync(path, "utf-8")));
@@ -134,7 +147,7 @@ export class CaptureStore {
       if (entry !== null) {
         entries.push(entry);
       } else {
-        renameSync(path, join(this.dir, "rejected", name));
+        renameSync(path, join(dir, "rejected", name));
         rejected++;
       }
     }
@@ -143,8 +156,8 @@ export class CaptureStore {
   }
 
   /** Remove a handled entry, unless the session was queued again meanwhile. */
-  dequeue(entry: QueueEntry): void {
-    const path = join(this.dir, "queue", `${captureId(entry.session_id, entry.vault)}.json`);
+  function dequeue(entry: QueueEntry): void {
+    const path = join(dir, "queue", `${captureId(entry.session_id, entry.vault)}.json`);
     try {
       const current = parseQueueEntry(JSON.parse(readFileSync(path, "utf-8")));
       if (current?.queued_at === entry.queued_at) rmSync(path);
@@ -154,14 +167,14 @@ export class CaptureStore {
   }
 
   /** Named by session and start message, so redoing the same part overwrites it. */
-  writeInbox(entry: InboxEntry): void {
+  function writeInbox(entry: InboxEntry): void {
     const name = `${captureId(entry.session_id, entry.vault)}-${entry.from_message}.json`;
-    this.writeJson(join(this.dir, "inbox", name), entry);
+    writeJson(join(dir, "inbox", name), entry);
   }
 
   /** Throws on a damaged file: guessing would re-capture every session. */
-  readState(today: string): CaptureState {
-    const path = join(this.dir, "state.json");
+  function readState(today: string): CaptureState {
+    const path = join(dir, "state.json");
     if (!existsSync(path)) return { sessions: {}, day: today, calls: 0 };
     let state: CaptureState | null = null;
     try {
@@ -173,12 +186,12 @@ export class CaptureStore {
     return state.day === today ? state : { ...state, day: today, calls: 0 };
   }
 
-  writeState(state: CaptureState): void {
-    this.writeJson(join(this.dir, "state.json"), state);
+  function writeState(state: CaptureState): void {
+    writeJson(join(dir, "state.json"), state);
   }
 
-  writeStatus(status: unknown): void {
-    this.writeJson(join(this.dir, "status.json"), status);
+  function writeStatus(status: unknown): void {
+    writeJson(join(dir, "status.json"), status);
   }
 
   /**
@@ -187,8 +200,8 @@ export class CaptureStore {
    * taking over at the same instant could both run: the cost is a repeated
    * model call, since both would write the same inbox file names.
    */
-  lock(): (() => void) | null {
-    const path = join(this.dir, "worker.lock");
+  function lock(): (() => void) | null {
+    const path = join(dir, "worker.lock");
     const token = `${process.pid} ${randomUUID()}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -202,24 +215,24 @@ export class CaptureStore {
         };
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-        if (this.lockIsLive(path)) return null;
+        if (lockIsLive(path)) return null;
         rmSync(path, { force: true });
       }
     }
     return null;
   }
 
-  private lockIsLive(path: string): boolean {
-    try {
-      if (Date.now() - statSync(path).mtimeMs > LOCK_STALE_MS) return false;
-      const pid = Number.parseInt(readFileSync(path, "utf-8"), 10);
-      // Empty: another worker has created it and not yet written its id.
-      if (!Number.isInteger(pid) || pid <= 0) return true;
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      // EPERM: the process exists but belongs to someone else.
-      return (e as NodeJS.ErrnoException).code === "EPERM";
-    }
-  }
+  return {
+    dir,
+    enqueue,
+    readQueue,
+    dequeue,
+    writeInbox,
+    readState,
+    writeState,
+    writeStatus,
+    lock,
+  };
 }
+
+export type CaptureStore = ReturnType<typeof openCaptureStore>;

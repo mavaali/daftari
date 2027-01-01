@@ -8,7 +8,7 @@ import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { resolveDistillClient } from "../distill/index.js";
 import { directoryExists } from "../storage/local.js";
-import { CaptureStore } from "./store.js";
+import { openCaptureStore } from "./store.js";
 import { runCapture } from "./worker.js";
 
 const CAPTURE_USAGE = `daftari capture — extract claims from ended Claude Code sessions.
@@ -59,27 +59,27 @@ export async function runCaptureCli(argv: string[]): Promise<number> {
   const dir = values.dir ?? process.env.DAFTARI_CAPTURE_DIR;
   if (!dir) return usageError("set --dir or DAFTARI_CAPTURE_DIR");
 
-  if (command === "add") {
-    if (file === undefined || values.vault === undefined) {
-      return usageError("'add' needs a session file and --vault");
-    }
-    if (!existsSync(file)) return usageError(`session file not found: ${file}`);
-    if (!(await directoryExists(values.vault))) {
-      return usageError(`vault directory not found: ${values.vault}`);
-    }
-    new CaptureStore(resolve(dir)).enqueue({
-      // Claude Code names a transcript after its session id.
-      session_id: basename(file, ".jsonl"),
-      transcript_path: realpathSync(file),
-      vault: realpathSync(values.vault),
-      queued_at: new Date().toISOString(),
-    });
-    process.stdout.write("queued\n");
-    return 0;
-  }
-
   try {
-    const status = await runCapture(new CaptureStore(resolve(dir)), {
+    if (command === "add") {
+      if (file === undefined || values.vault === undefined) {
+        return usageError("'add' needs a session file and --vault");
+      }
+      if (!existsSync(file)) return usageError(`session file not found: ${file}`);
+      if (!(await directoryExists(values.vault))) {
+        return usageError(`vault directory not found: ${values.vault}`);
+      }
+      openCaptureStore(resolve(dir)).enqueue({
+        // Claude Code names a transcript after its session id.
+        session_id: basename(file, ".jsonl"),
+        transcript_path: realpathSync(file),
+        vault: realpathSync(values.vault),
+        queued_at: new Date().toISOString(),
+      });
+      process.stdout.write("queued\n");
+      return 0;
+    }
+
+    const status = await runCapture(openCaptureStore(resolve(dir)), {
       resolveClient: (vault) => resolveDistillClient(vault, values.transport),
     });
     if (status === null) {

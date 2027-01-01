@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureStore, type QueueEntry } from "../../src/capture/store.js";
+import { type CaptureStore, openCaptureStore, type QueueEntry } from "../../src/capture/store.js";
 
 let root: string;
 let dir: string;
@@ -18,7 +18,7 @@ let store: CaptureStore;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "capture-store-"));
   dir = join(root, "capture");
-  store = new CaptureStore(dir);
+  store = openCaptureStore(dir);
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 

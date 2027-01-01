@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CaptureStore, type InboxEntry } from "../../src/capture/store.js";
+import { type CaptureStore, type InboxEntry, openCaptureStore } from "../../src/capture/store.js";
 import { runCapture, type WorkerDeps } from "../../src/capture/worker.js";
 import type { ResolvedDistill } from "../../src/distill/index.js";
 import type { LlmClient } from "../../src/eval/llm.js";
@@ -19,7 +19,7 @@ let inCallInputCap: number;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "capture-worker-"));
-  store = new CaptureStore(join(root, "capture"));
+  store = openCaptureStore(join(root, "capture"));
   sent = [];
   reply = () => ["We chose Postgres for billing."];
   day = "2026-12-31";
@@ -244,6 +244,30 @@ describe("runCapture", () => {
     inCallInputCap = 50;
     queue("s1", ["x".repeat(200)]);
     expect((await run())?.sessions[0]?.reason).toMatch(/too long/);
+  });
+
+  it("reads a part again when saving its claims failed", async () => {
+    queue("s1", texts(3));
+    const inboxDir = join(store.dir, "inbox");
+    rmSync(inboxDir, { recursive: true });
+    writeFileSync(inboxDir, "not a folder");
+    expect((await run())?.sessions[0]).toMatchObject({ outcome: "waiting", claims: 0 });
+    rmSync(inboxDir);
+    mkdirSync(inboxDir);
+    expect((await run())?.sessions[0]).toMatchObject({ outcome: "captured", claims: 1 });
+    expect(inbox()[0]).toMatchObject({ from_message: 0, to_message: 3 });
+  });
+
+  it("reads the session again when a later part throws", async () => {
+    queue("s1", texts(60));
+    reply = (u) => {
+      if (u.includes("message 30")) throw new Error("boom");
+      return ["First part."];
+    };
+    expect((await run())?.sessions[0]).toMatchObject({ outcome: "waiting", claims: 0 });
+    reply = () => ["A part."];
+    await run();
+    expect(inbox()[0]).toMatchObject({ from_message: 0, to_message: 60 });
   });
 
   it("does nothing while another worker runs", async () => {
