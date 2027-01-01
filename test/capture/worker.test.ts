@@ -348,6 +348,14 @@ describe("runCapture", () => {
     expect((await run())?.sessions[0]?.outcome).toBe("failed");
   });
 
+  it("says so when a part held more claims than the limit allows", async () => {
+    queue("s1", ["hi"]);
+    reply = () => Array.from({ length: 60 }, (_, i) => `Claim ${i}.`);
+    const session = (await run())?.sessions[0];
+    expect(session).toMatchObject({ outcome: "captured", claims: 50 });
+    expect(session?.reason).toMatch(/claim limit/);
+  });
+
   it("does nothing while another worker runs", async () => {
     queue("s1", ["hi"]);
     store.lock();

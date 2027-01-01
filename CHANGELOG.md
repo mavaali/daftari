@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Long text sent to a local Ollama model is no longer cut off.** Ollama's default window is 4,096 tokens, and Daftari's requests could not change it, so `distill`, `consolidate` and other commands on the `ollama` transport could lose part of their input without saying so. Daftari now asks for a window that fits each request, and text that still does not fit is reported as an error. Larger windows use more memory. Requests may take up to 5 minutes (was 2); `DAFTARI_OLLAMA_TIMEOUT_MS` changes that. Tool-calling requests are not covered yet.
+- **Long text sent to a local Ollama model is no longer cut off.** Ollama's default window is 4,096 tokens, and Daftari's requests could not change it, so `distill`, `consolidate` and other commands on the `ollama` transport could lose part of their input without saying so. Daftari now asks for a window that fits each request, and text that still does not fit is reported as an error. Larger windows use more memory. Requests may take up to 5 minutes (was 2); `DAFTARI_OLLAMA_TIMEOUT_MS` can shorten that. Tool-calling requests are not covered yet.
 
 ## [3.22.0] - 2026-12-31
 

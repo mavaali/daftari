@@ -45,10 +45,11 @@ export function createOllamaClient(baseUrl: string, fetchImpl: typeof fetch = fe
   const fail = (message: string, retryable: boolean) =>
     err<CortexEvalError>({ kind: "llm", message: `ollama: ${message}`, retryable });
 
-  const complete = (o: CompleteOpts): Promise<Result<CompleteResult, CortexEvalError>> => {
+  const complete = async (o: CompleteOpts): Promise<Result<CompleteResult, CortexEvalError>> => {
     const maxTokens = o.maxTokens ?? 4096;
     const temperature = sendableTemperature(o.model, o.temperature);
-    return retry(async () => {
+    let noNativeApi = false;
+    const result = await retry<CompleteResult>(async () => {
       let res: Response;
       let json: OllamaChatResponse;
       try {
@@ -75,7 +76,7 @@ export function createOllamaClient(baseUrl: string, fetchImpl: typeof fetch = fe
           const body = (await res.text()).slice(0, 200);
           // Ollama also answers 404 for a model that is not installed. Any other
           // 404 is a different OpenAI-compatible server, with no native API.
-          if (res.status === 404 && !/model .*not found/.test(body)) return compatible.complete(o);
+          noNativeApi = res.status === 404 && !/model .*not found/.test(body);
           return fail(`http ${res.status}: ${body}`, res.status === 429 || res.status >= 500);
         }
         json = (await res.json()) as OllamaChatResponse;
@@ -93,6 +94,7 @@ export function createOllamaClient(baseUrl: string, fetchImpl: typeof fetch = fe
         effectiveTemperature: temperature,
       });
     });
+    return noNativeApi ? compatible.complete(o) : result; // it retries by itself
   };
 
   return {

@@ -158,6 +158,7 @@ async function captureSession(
   const problems: string[] = [];
   const skipped: Array<[number, number]> = [];
   let cutParts = 0;
+  let fullParts = 0;
   let secretClaims = 0;
   let stopped: string | undefined;
   let modelDown = false;
@@ -172,9 +173,10 @@ async function captureSession(
     }
     state.calls++;
     store.writeState(state); // before the call, so a killed run still counts it
+    const maxClaims = resolveMaxClaims(config.maxClaims, 1);
     const outcome = await extractClaims([chunk], client, {
       model: config.model,
-      maxClaims: resolveMaxClaims(config.maxClaims, 1),
+      maxClaims,
       inCallInputCap: config.inCallInputCap,
     });
     if (!lock.renew()) return null; // taken over during the call: save nothing
@@ -199,6 +201,7 @@ async function captureSession(
     } else if (chunk.text.length > config.inCallInputCap) {
       cutParts++;
     }
+    if (outcome.claims.length >= maxClaims) fullParts++;
     for (const claim of outcome.claims) {
       const screened = deps.screen(claim.statement);
       // The key and title repeat the statement, so the whole claim goes.
@@ -233,6 +236,8 @@ async function captureSession(
   if (skipped.length > 0)
     problems.push(`${skipped.length} part(s) skipped after repeated failures`);
   if (cutParts > 0) problems.push(`${cutParts} message(s) too long; only the start was read`);
+  if (fullParts > 0)
+    problems.push(`${fullParts} part(s) reached the claim limit; some may be lost`);
   if (secretClaims > 0) problems.push(`${secretClaims} claim(s) dropped by the secret screen`);
   const outcome: Outcome =
     stopped !== undefined ? "waiting" : skipped.length > 0 ? "failed" : "captured";

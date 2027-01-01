@@ -48,6 +48,15 @@ describe("screenSecrets", () => {
     ["password = hunter2", "hunter2"],
     ["password: hunter2", "hunter2"],
     ["DB_PASSWORD=correcthorse", "correcthorse"],
+    ["db_password: correcthorse", "correcthorse"],
+    ["secret: swordfish", "swordfish"],
+    ["PASSWORD=$3cr3tValue!", "3cr3tValue"],
+    ["password: $ecretvalue", "ecretvalue"],
+    ["token: [abc123secret]", "abc123secret"],
+    ["token: {abc123secret}", "abc123secret"],
+    ["secret=<abc123secret", "abc123secret"],
+    ["password=nonesuch-9", "nonesuch-9"],
+    ["postgres://admin:p@ssw0rd@123@db.host/app", "ssw0rd"],
     ['{"api_key": "plainword"}', "plainword"],
     ["export SECRET_KEY='two words'", "two words"],
     [`Authorization: Bearer ${A}`, A],
@@ -59,8 +68,11 @@ describe("screenSecrets", () => {
 
   it.each([
     "we changed the password policy",
-    "The token: rotated weekly.",
     "password: $DB_PASSWORD",
+    "password: $" + "{db_password}, token=$(op read x)",
+    "token: <your-token>, secret: none.",
+    '"credentials": {',
+    "tokens: [1, 2]",
     "max_tokens: 4096, budget_tokens=1024",
     "api_key = process.env.API_KEY",
     "token=op://Vault/item/field",
@@ -70,6 +82,11 @@ describe("screenSecrets", () => {
     "the risk-assessment-for-the-new-billing-service page",
   ])("leaves %s alone", (text) => {
     expect(run(text)).toEqual({ text, found: {} });
+  });
+
+  it("counts a secret once when its name and its shape both match", () => {
+    const r = run(`token=npm_${A}abcd`);
+    expect(r).toEqual({ text: "token=[REDACTED npm-token]", found: { "npm-token": 1 } });
   });
 
   it("returns a fixed error, never the text, when screening throws", () => {

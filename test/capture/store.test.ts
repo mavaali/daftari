@@ -1,4 +1,5 @@
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -107,6 +108,8 @@ describe("CaptureStore", () => {
     writeFileSync(path, "1 other");
     expect(lock?.renew()).toBe(false);
     rmSync(path);
+    expect(lock?.renew()).toBe(false);
+    mkdirSync(path); // present but unreadable
     expect(lock?.renew()).toBe(false);
   });
 
