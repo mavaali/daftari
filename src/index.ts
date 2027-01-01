@@ -14,6 +14,7 @@
 // `--reindex` is the one synchronous mode: rebuild the index, exit, do not
 // start the server.
 
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { type AccessContext, GUEST_ROLE, resolveAccess } from "./access/rbac.js";
@@ -264,10 +265,19 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
 async function landCaptured(dir: string, vaultRoot: string, access: AccessContext): Promise<void> {
   try {
-    const [{ openCaptureStore }, { landInbox }] = await Promise.all([
-      import("./capture/store.js"),
-      import("./capture/land.js"),
-    ]);
+    const [{ isInsideAnyVault, isInsideVault, openCaptureStore }, { landInbox }] =
+      await Promise.all([import("./capture/store.js"), import("./capture/land.js")]);
+    // Opening the folder creates it and sets its permissions, so check it first.
+    const problem =
+      isInsideAnyVault(dir) || isInsideVault(dir, vaultRoot)
+        ? "the capture folder must not be inside a vault"
+        : existsSync(dir)
+          ? null
+          : `capture folder not found: ${dir}`;
+    if (problem !== null) {
+      process.stderr.write(`daftari: capture: nothing saved: ${problem}\n`);
+      return;
+    }
     const r = await landInbox(openCaptureStore(resolve(dir)), vaultRoot, access);
     if (r.refused !== undefined) {
       process.stderr.write(`daftari: capture: nothing saved: ${r.refused}\n`);

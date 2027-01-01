@@ -241,7 +241,9 @@ export function openCaptureStore(dir: string) {
       let entry: InboxEntry | null = null;
       try {
         entry = parseInboxEntry(JSON.parse(readFileSync(path, "utf-8")));
-      } catch {
+      } catch (e) {
+        // Another vault's server shares this folder and may have just removed it.
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;
         // fall through to rejected
       }
       if (entry === null) {
@@ -255,8 +257,17 @@ export function openCaptureStore(dir: string) {
     return { entries, rejected };
   }
 
-  function removeInbox(name: string): void {
-    rmSync(join(dir, "inbox", name), { force: true });
+  /** Remove a saved file, unless a worker has replaced it since it was read. */
+  function removeInbox(name: string, saved: InboxEntry): void {
+    const path = join(dir, "inbox", name);
+    try {
+      const current = parseInboxEntry(JSON.parse(readFileSync(path, "utf-8")));
+      if (current?.run_id === saved.run_id && current.captured_at === saved.captured_at) {
+        rmSync(path);
+      }
+    } catch {
+      // already gone, or replaced by something the next start will reject
+    }
   }
 
   /** Throws on a damaged file: guessing would re-capture every session. */

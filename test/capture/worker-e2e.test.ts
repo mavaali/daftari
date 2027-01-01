@@ -3,6 +3,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -135,11 +136,18 @@ it("saves waiting claims as drafts when a server starts, once", async () => {
   mkdirSync(join(vault, ".daftari"), { recursive: true });
   const role = "read: ['*'], write: ['*'], promote: true";
   writeFileSync(join(vault, ".daftari", "config.yaml"), `roles:\n  admin: { ${role} }\n`);
-  for (const expected of ["1 draft(s) saved, 0 repeat(s)", "0 draft(s) saved, 1 repeat(s)"]) {
+  const inVault = join(vault, "capture");
+  const missing = join(work, "missing");
+  for (const [dir, expected] of [
+    [inVault, "must not be inside a vault"],
+    [missing, "capture folder not found"],
+    [join(work, "capture"), "1 draft(s) saved, 0 repeat(s)"],
+    [join(work, "capture"), "0 draft(s) saved, 1 repeat(s)"],
+  ] as const) {
     deliver();
     const server = spawn("node", [CLI, "--vault", vault, "--user", "me", "--role", "admin"], {
       stdio: ["pipe", "ignore", "pipe"],
-      env: { ...process.env, DAFTARI_CAPTURE_DIR: join(work, "capture") },
+      env: { ...process.env, DAFTARI_CAPTURE_DIR: dir },
     });
     let log = "";
     server.stderr.on("data", (d) => {
@@ -154,6 +162,7 @@ it("saves waiting claims as drafts when a server starts, once", async () => {
     }
   }
   expect(readdirSync(join(vault, "captured"))).toHaveLength(1);
+  expect([inVault, missing].filter((d) => existsSync(d))).toEqual([]);
 }, 90_000);
 
 it("explains a wrong command line and exits 2", async () => {

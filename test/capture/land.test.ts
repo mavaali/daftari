@@ -118,6 +118,39 @@ describe("landInbox", () => {
     expect(drafts()).toHaveLength(2);
   });
 
+  it("keeps one live copy however often a fact is retired and restated", async () => {
+    const retire = (path: string) =>
+      vaultDeprecate(vault, { path, agent: "me", reason: "turned off" }, access());
+    for (const [round, session] of ["s1", "s2", "s2"].entries()) {
+      deliver(["Dark mode is on."], {}, session);
+      const { landed } = await land();
+      expect(landed).toHaveLength(1);
+      expect(drafts()).toHaveLength(round + 1);
+      deliver(["Dark mode is on."], {}, "another");
+      expect(await land()).toMatchObject({ landed: [], repeats: 1 });
+      expect((await retire(landed[0] as string)).ok).toBe(true);
+    }
+  });
+
+  it("does not call a note it cannot read a repeat", async () => {
+    deliver(["Launch is March 17."]);
+    const file = join(vault, (await land()).landed[0] as string);
+    writeFileSync(file, "---\ntitle: [broken\n---\n");
+    deliver(["Launch is March 17."], {}, "s2");
+    expect(await land()).toMatchObject({ landed: [], repeats: 0, failed: 1 });
+    expect(inboxCount()).toBe(1);
+  });
+
+  it("keeps an inbox file that was replaced while its claims were being saved", async () => {
+    deliver(["One fact."]);
+    const [{ name, entry }] = store.readInbox(vault).entries as [
+      ReturnType<CaptureStore["readInbox"]>["entries"][number],
+    ];
+    store.writeInbox({ ...entry, run_id: "later-run" });
+    store.removeInbox(name, entry);
+    expect(inboxCount()).toBe(1);
+  });
+
   it("does not touch a draft the user has edited", async () => {
     deliver(["Launch is March 17."]);
     const file = join(vault, (await land()).landed[0] as string);

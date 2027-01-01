@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type { AccessContext } from "../access/rbac.js";
 import { canWrite, isProposeOnly } from "../access/rbac.js";
 import type { ExtractedClaim } from "../distill/extract.js";
+import { ok, type Result } from "../frontmatter/types.js";
 import { slugifyKey } from "../import/langgraph-store.js";
 import { loadTargetDocument, vaultWrite } from "../tools/write.js";
 import { sha256Hex } from "../utils/hash.js";
@@ -42,26 +43,29 @@ function normalized(statement: string): string {
     .replace(/[.!\s]+$/, "");
 }
 
-function draftPath(claim: ExtractedClaim, suffix = ""): string {
-  const hash = sha256Hex(normalized(claim.statement) + suffix).slice(0, 12);
+/** The nth place to save this wording; later ones are used once earlier notes are retired. */
+function draftPath(claim: ExtractedClaim, n: number): string {
+  const key = normalized(claim.statement) + (n === 0 ? "" : `\u0000${n}`);
+  const hash = sha256Hex(key).slice(0, 12);
   return join(CAPTURE_COLLECTION, `${slugifyKey(claim.statement)}--${hash}.md`);
 }
 
 // The path is derived from the wording, so an existing file is either a repeat
-// or this claim saved by an interrupted run: skip it both ways. The exception
-// is a retired document. The fact is being stated again, so it is news.
+// or this claim saved by an interrupted run: null, skip it both ways. Retired
+// documents are passed over, because the fact is being stated again. A file
+// that cannot be read might be either, so that is an error, not a repeat.
 async function freePath(
   vaultRoot: string,
   claim: ExtractedClaim,
-  entry: InboxEntry,
-): Promise<string | null> {
-  for (const path of [draftPath(claim), draftPath(claim, `\u0000${entry.session_id}`)]) {
-    if (!existsSync(join(vaultRoot, path))) return path;
+): Promise<Result<string | null, Error>> {
+  for (let n = 0; ; n++) {
+    const path = draftPath(claim, n);
+    if (!existsSync(join(vaultRoot, path))) return ok(path);
     const existing = await loadTargetDocument(vaultRoot, path, "capture");
-    const status = existing.ok ? existing.value.parsed.frontmatter.status : "draft";
-    if (status !== "superseded" && status !== "deprecated") return null;
+    if (!existing.ok) return existing;
+    const { status } = existing.value.parsed.frontmatter;
+    if (status !== "superseded" && status !== "deprecated") return ok(null);
   }
-  return null;
 }
 
 function draftBody(claim: ExtractedClaim, entry: InboxEntry): string {
@@ -80,6 +84,7 @@ function draftBody(claim: ExtractedClaim, entry: InboxEntry): string {
   ].join("\n");
 }
 
+/** Throws when the capture folder cannot be read; the caller reports it. */
 export async function landInbox(
   store: CaptureStore,
   vaultRoot: string,
@@ -96,7 +101,12 @@ export async function landInbox(
   for (const { name, entry } of entries) {
     let failedHere = 0;
     for (const claim of entry.claims) {
-      const path = await freePath(vaultRoot, claim, entry);
+      const free = await freePath(vaultRoot, claim);
+      if (!free.ok) {
+        failedHere++;
+        continue;
+      }
+      const path = free.value;
       if (path === null) {
         result.repeats++;
         continue;
@@ -131,7 +141,7 @@ export async function landInbox(
     }
     result.failed += failedHere;
     // Kept on failure: claims already saved are skipped as repeats next time.
-    if (failedHere === 0) store.removeInbox(name);
+    if (failedHere === 0) store.removeInbox(name, entry);
   }
   return result;
 }
