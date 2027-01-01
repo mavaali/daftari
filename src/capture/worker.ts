@@ -171,6 +171,7 @@ async function captureSession(
       stopped = "daily model-call limit reached";
       break;
     }
+    if (!lock.renew()) return null;
     state.calls++;
     store.writeState(state); // before the call, so a killed run still counts it
     const maxClaims = resolveMaxClaims(config.maxClaims, 1);

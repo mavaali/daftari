@@ -56,6 +56,12 @@ describe("screenSecrets", () => {
     ["token: {abc123secret}", "abc123secret"],
     ["secret=<abc123secret", "abc123secret"],
     ["password=nonesuch-9", "nonesuch-9"],
+    ['password: ["hunter2"]', "hunter2"],
+    ['"api_key": [ "plainword" ]', "plainword"],
+    ['secret: {"value": "plainword"}', "plainword"],
+    ["secret: {value: plainword}", "plainword"],
+    ['passwords = [\n    "one]word",\n    "plainword"\n]', "plainword"],
+    ['secret: {"a": {"b": 1}, "c": "plainword"}', "plainword"],
     ["postgres://admin:p@ssw0rd@123@db.host/app", "ssw0rd"],
     ['{"api_key": "plainword"}', "plainword"],
     ["export SECRET_KEY='two words'", "two words"],
@@ -72,6 +78,8 @@ describe("screenSecrets", () => {
     "password: $" + "{db_password}, token=$(op read x)",
     "token: <your-token>, secret: none.",
     '"credentials": {',
+    "credentials: {}, secret = []",
+    "password: None, token = True, secret: NULL",
     "tokens: [1, 2]",
     "max_tokens: 4096, budget_tokens=1024",
     "api_key = process.env.API_KEY",
@@ -108,6 +116,9 @@ describe("screenSecrets", () => {
       "eyJaaaaaaaaa.",
       "x://",
       "sk-",
+      "password:[",
+      'password:["',
+      "password:[(",
     ]) {
       run(s.repeat(200_000 / s.length));
     }

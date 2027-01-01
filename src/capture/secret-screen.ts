@@ -46,11 +46,19 @@ const BEARER = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{16,})/gi;
 const ASSIGNMENT =
   /((?:password|passwd|passphrase|secret|token(?!s)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{0,30}["'`]?\s{0,3}[:=]\s{0,3})("[^"\n]{1,500}"|'[^'\n]{1,500}'|`[^`\n]{1,500}`|[^\s"'`,;]{1,500})/gi;
 
+// The same names with a list or object after them. Everything up to the closing
+// bracket goes, since any of it may be the secret. Quoted text and one nested
+// level are stepped over, so a bracket inside them does not end the match.
+const BRACKETED =
+  /((?:password|passwd|passphrase|secret|token(?!s)|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_-]{0,30}["'`]?\s{0,3}[:=]\s{0,3})[[{(](?!REDACTED )(?=\s{0,200}[^\s\]})])(?:"[^"]{0,500}"|'[^']{0,500}'|[[{(][^\]})]{0,500}[\]})]|[^\]})]){0,500}[\]})]?/gi;
+
 // Values that name where a secret lives rather than being one, or that an earlier
 // pattern already replaced. The whole value must match: "$3cr3t" and "[abc123]"
 // only look like references from their first character.
 const REFERENCE =
-  /^["'`]?(?:\$[A-Z_][A-Z0-9_]*|\$\{\w+\}?|\$\(\w*|<[A-Za-z _-]+>|[[{(]+|\[REDACTED|op:\/\/.*|process\.env.*|os\.environ.*|true|false|null|none|undefined)["'`]?[.!?)\]}]*$/;
+  /^["'`]?(?:\$[A-Z_][A-Z0-9_]*|\$\{\w+\}?|\$\(\w*|<[A-Za-z _-]+>|[[{(]+|\[REDACTED|op:\/\/.*|process\.env.*|os\.environ.*)["'`]?[.!?)\]}]*$/;
+
+const LITERAL = /^["'`]?(?:true|false|null|none|undefined)["'`]?[.!?)\]}]*$/i;
 
 /** Replace every known secret shape in `text`. Never returns the input on error. */
 export function screenSecrets(text: string): Result<ScreenResult, Error> {
@@ -66,9 +74,12 @@ export function screenSecrets(text: string): Result<ScreenResult, Error> {
       return `${before}${hit("url-credential")}${at}`;
     });
     out = out.replace(BEARER, (_m, before: string) => `${before}${hit("bearer-token")}`);
+    out = out.replace(BRACKETED, (_m, before: string) => `${before}${hit("assigned-secret")}`);
     out = out.replace(ASSIGNMENT, (whole: string, before: string, value: string) => {
       // An ordinary word after "token: " goes too: "secret: swordfish" looks the same.
-      return REFERENCE.test(value) ? whole : `${before}${hit("assigned-secret")}`;
+      return REFERENCE.test(value) || LITERAL.test(value)
+        ? whole
+        : `${before}${hit("assigned-secret")}`;
     });
     return ok({ text: out, found });
   } catch {
