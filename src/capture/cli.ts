@@ -1,7 +1,8 @@
 // src/capture/cli.ts
 //
 // `daftari capture` — queue an ended Claude Code session and extract claims
-// from it. Nothing calls this automatically, and nothing is written to a vault.
+// from it. Nothing calls this automatically, and it does not write to a vault:
+// the server saves the results as drafts when it next starts (land.ts).
 
 import { existsSync, realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -19,6 +20,8 @@ Usage:
 
 'add' queues a session. 'run' reads the queue and writes the extracted claims to
 <dir>/inbox. It does not write to the vault and can run while the vault is open.
+The server saves them as drafts in captured/ when it next starts with
+DAFTARI_CAPTURE_DIR set to <dir>.
 
 Options:
   --vault <path>      Vault the session belongs to.

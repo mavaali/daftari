@@ -264,11 +264,11 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
 async function landCaptured(dir: string, vaultRoot: string, access: AccessContext): Promise<void> {
   try {
-    const [{ CaptureStore }, { landInbox }] = await Promise.all([
+    const [{ openCaptureStore }, { landInbox }] = await Promise.all([
       import("./capture/store.js"),
       import("./capture/land.js"),
     ]);
-    const r = await landInbox(new CaptureStore(resolve(dir)), vaultRoot, access);
+    const r = await landInbox(openCaptureStore(resolve(dir)), vaultRoot, access);
     if (r.refused !== undefined) {
       process.stderr.write(`daftari: capture: nothing saved: ${r.refused}\n`);
     } else if (r.landed.length + r.repeats + r.failed + r.rejected > 0) {

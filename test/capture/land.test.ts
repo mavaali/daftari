@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AccessContext } from "../../src/access/rbac.js";
 import { landInbox } from "../../src/capture/land.js";
-import { CaptureStore } from "../../src/capture/store.js";
+import { type CaptureStore, openCaptureStore } from "../../src/capture/store.js";
 import type { ExtractedClaim } from "../../src/distill/extract.js";
 import { parseDocument } from "../../src/frontmatter/parser.js";
 import { vaultDeprecate } from "../../src/tools/write.js";
@@ -26,7 +26,7 @@ beforeEach(() => {
   vault = realpathSync(makeTempVault());
   execFileSync("git", ["init", "-q"], { cwd: vault });
   root = mkdtempSync(join(tmpdir(), "capture-land-"));
-  store = new CaptureStore(join(root, "capture"));
+  store = openCaptureStore(join(root, "capture"));
 });
 afterEach(() => {
   cleanupVault(vault);

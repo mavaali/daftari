@@ -70,8 +70,10 @@ behavior.
 `daftari capture add` to the model in your `distill:` block. With the `ollama`
 transport and a local model, that text stays on your machine. Known secret
 formats are removed first; a secret in an unknown format is not. The extracted
-claims are saved in the capture folder you chose, not in the vault, and the
-session text is not copied. Nothing is captured unless you run these commands.
+claims are saved in the capture folder you chose, and the session text is not
+copied. If the server starts with `DAFTARI_CAPTURE_DIR` set to that folder, it
+saves those claims to the vault as draft notes under `captured/`. Nothing is
+captured unless you run these commands.
 
 A `distill:<source-id>#<claim-key>` source reference is an audit breadcrumb,
 not stored source material and not a re-derivation source. Re-derivation

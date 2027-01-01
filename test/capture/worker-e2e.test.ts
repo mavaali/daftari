@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { CaptureStore } from "../../src/capture/store.js";
+import { openCaptureStore } from "../../src/capture/store.js";
 import { sha256Hex } from "../../src/utils/hash.js";
 import { cleanupVault, makeTempVault } from "../helpers/temp-vault.js";
 
@@ -114,7 +114,7 @@ it("captures while a session has the vault open, and leaves the vault alone", as
 }, 60_000);
 
 it("saves waiting claims as drafts when a server starts, once", async () => {
-  const store = new CaptureStore(join(work, "capture"));
+  const store = openCaptureStore(join(work, "capture"));
   const deliver = () =>
     store.writeInbox({
       version: 1,

@@ -228,16 +228,16 @@ export function openCaptureStore(dir: string) {
   }
 
   /** Captured claims for `vault`, oldest first. Unreadable files are moved aside. */
-  readInbox(vault: string): {
+  function readInbox(vault: string): {
     entries: Array<{ name: string; entry: InboxEntry }>;
     rejected: number;
   } {
     const wanted = realpathSync(vault);
     const entries: Array<{ name: string; entry: InboxEntry }> = [];
     let rejected = 0;
-    for (const name of readdirSync(join(this.dir, "inbox"))) {
+    for (const name of readdirSync(join(dir, "inbox"))) {
       if (!name.endsWith(".json")) continue;
-      const path = join(this.dir, "inbox", name);
+      const path = join(dir, "inbox", name);
       let entry: InboxEntry | null = null;
       try {
         entry = parseInboxEntry(JSON.parse(readFileSync(path, "utf-8")));
@@ -245,7 +245,7 @@ export function openCaptureStore(dir: string) {
         // fall through to rejected
       }
       if (entry === null) {
-        renameSync(path, join(this.dir, "rejected", name));
+        renameSync(path, join(dir, "rejected", name));
         rejected++;
       } else if (entry.vault === wanted) {
         entries.push({ name, entry });
@@ -255,8 +255,8 @@ export function openCaptureStore(dir: string) {
     return { entries, rejected };
   }
 
-  removeInbox(name: string): void {
-    rmSync(join(this.dir, "inbox", name), { force: true });
+  function removeInbox(name: string): void {
+    rmSync(join(dir, "inbox", name), { force: true });
   }
 
   /** Throws on a damaged file: guessing would re-capture every session. */
@@ -325,6 +325,8 @@ export function openCaptureStore(dir: string) {
     readQueue,
     dequeue,
     writeInbox,
+    readInbox,
+    removeInbox,
     readState,
     writeState,
     writeStatus,

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CAPTURE_SYSTEM } from "../../src/capture/prompt.js";
 import { type CaptureStore, type InboxEntry, openCaptureStore } from "../../src/capture/store.js";
 import { runCapture, type WorkerDeps } from "../../src/capture/worker.js";
 import type { ResolvedDistill } from "../../src/distill/index.js";
@@ -12,6 +13,7 @@ const KEY = `sk-ant-${"api03"}-Ab3dEf6hIj9kLm2nOp5qRs8tUv1w`;
 let root: string;
 let store: CaptureStore;
 let sent: string[];
+let systems: Set<string>;
 let reply: (user: string) => string[] | "error" | "garbled";
 let day: string;
 let maxLlmCalls: number;
@@ -22,6 +24,7 @@ beforeEach(() => {
   store = openCaptureStore(join(root, "capture"));
   mkdirSync(join(root, "vault"));
   sent = [];
+  systems = new Set();
   reply = () => ["We chose Postgres for billing."];
   day = "2026-12-31";
   maxLlmCalls = 100;
@@ -30,8 +33,9 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const client = {
-  completeJson: async (o: { user: string }) => {
+  completeJson: async (o: { user: string; system: string }) => {
     sent.push(o.user);
+    systems.add(o.system);
     const r = reply(o.user);
     if (r === "error") return err({ kind: "runtime", message: `could not parse: ${o.user}` });
     if (r === "garbled") {
@@ -106,6 +110,12 @@ describe("runCapture", () => {
       said_at: "2026-12-01T10:00:00",
     });
     expect(waiting()).toBe(0);
+  });
+
+  it("asks with the capture prompt, not distill's", async () => {
+    queue("s1", ["hi"]);
+    await run();
+    expect([...systems]).toEqual([CAPTURE_SYSTEM]);
   });
 
   it("keeps a secret from the model and from disk", async () => {
