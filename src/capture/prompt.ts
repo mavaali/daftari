@@ -18,6 +18,8 @@ Leave out everything else, including:
 - the current state of files or code, which can be looked up again
 - that something was shared, asked, noted or updated
 
-State each fact once, in its final form. When the assistant repeats or confirms what the user said, that is not a second claim. Write each claim as one sentence that makes sense without the session, and keep the names, numbers, dates and negations exactly as said. Never add anything that was not said. Most sessions hold few such facts, and an empty list is a good answer.
+Most of what the assistant writes is explanation, analysis or a progress report. Keep something only the assistant said if the user agreed to it or it is a lasting fact they will need again.
+
+State each fact once, in its final form. When the assistant repeats or confirms what the user said, that is not a second claim. Write each claim in your own words, as one short sentence that makes sense without the session. Do not copy sentences. Keep names, numbers, dates and negations exactly as said. Never add anything that was not said. Most sessions hold few such facts, and an empty list is a good answer.
 
 For each claim, list in source_ts the bracketed timestamp of every message it is drawn from, copied exactly as it appears in the window (without brackets).`;
