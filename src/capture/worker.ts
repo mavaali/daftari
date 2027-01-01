@@ -14,6 +14,7 @@ import { type ResolvedDistill, resolveDistillClient } from "../distill/index.js"
 import type { Result } from "../frontmatter/types.js";
 import { type ScreenResult, screenSecrets } from "./secret-screen.js";
 import {
+  type CaptureLock,
   type CaptureState,
   type CaptureStore,
   captureId,
@@ -61,14 +62,14 @@ const DEFAULT_DEPS: WorkerDeps = {
 
 type SessionResult = SessionReport & { keep: boolean; modelDown?: boolean };
 
-/** Process the queue once. Returns null when another worker is running. */
+/** Process the queue once. Returns null when another worker is running or took over. */
 export async function runCapture(
   store: CaptureStore,
   overrides: Partial<WorkerDeps> = {},
 ): Promise<CaptureStatus | null> {
   const deps = { ...DEFAULT_DEPS, ...overrides };
-  const release = store.lock();
-  if (release === null) return null;
+  const lock = store.lock();
+  if (lock === null) return null;
   try {
     const today = deps.now().toISOString().slice(0, 10);
     const state = store.readState(today);
@@ -80,13 +81,14 @@ export async function runCapture(
         sessions.push(report(entry, "waiting", "the model is not responding"));
         continue;
       }
-      let result: SessionResult;
+      let result: SessionResult | null;
       try {
-        result = await captureSession(store, state, entry, today, deps);
+        result = await captureSession(store, state, entry, today, deps, lock);
       } catch {
         // Fixed text: an error raised here could quote the transcript.
         result = { ...report(entry, "waiting", "unexpected error"), keep: true };
       }
+      if (result === null || !lock.renew()) return null;
       const { keep, modelDown, ...sessionReport } = result;
       store.writeState(state);
       if (!keep) store.dequeue(entry);
@@ -102,7 +104,7 @@ export async function runCapture(
     store.writeStatus(status);
     return status;
   } finally {
-    release();
+    lock.release();
   }
 }
 
@@ -122,7 +124,8 @@ async function captureSession(
   entry: QueueEntry,
   today: string,
   deps: WorkerDeps,
-): Promise<SessionResult> {
+  lock: CaptureLock,
+): Promise<SessionResult | null> {
   if (!existsSync(entry.transcript_path)) {
     return { ...report(entry, "failed", "transcript file is missing"), keep: false };
   }
@@ -160,6 +163,7 @@ async function captureSession(
   let modelDown = false;
   let next = 0;
   let failedDays = [...session.failed_days];
+  let failedEnd = session.failed_end;
   while (next < messages.length) {
     const chunk = nextPart(messages, next, config.inCallInputCap);
     if (state.calls >= config.maxLlmCalls) {
@@ -173,6 +177,8 @@ async function captureSession(
       maxClaims: resolveMaxClaims(config.maxClaims, 1),
       inCallInputCap: config.inCallInputCap,
     });
+    if (!lock.renew()) return null; // taken over during the call: save nothing
+    const end = start + next + chunk.messages.length;
     const failure = outcome.chunkErrors[0];
     if (failure !== undefined) {
       if (!failure.answered) {
@@ -181,13 +187,15 @@ async function captureSession(
         modelDown = true;
         break;
       }
+      if (failedEnd !== end) failedDays = [];
+      failedEnd = end;
       if (!failedDays.includes(today)) failedDays.push(today);
       if (failedDays.length < MAX_FAILED_DAYS) {
         // The model's own message can quote the session, so it is not recorded.
         stopped = "the model's answer was unusable; will retry";
         break;
       }
-      skipped.push([start + next, start + next + chunk.messages.length]);
+      skipped.push([start + next, end]);
     } else if (chunk.text.length > config.inCallInputCap) {
       cutParts++;
     }
@@ -218,6 +226,7 @@ async function captureSession(
   // next run reads these messages again.
   session.messages = start + next;
   session.failed_days = failedDays;
+  session.failed_end = failedEnd;
   if (skipped.length > 0) session.skipped = [...(session.skipped ?? []), ...skipped];
 
   if (stopped !== undefined) problems.push(stopped);

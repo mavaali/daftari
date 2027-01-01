@@ -24,6 +24,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -55,6 +56,8 @@ export interface SessionState {
   messages: number;
   /** Days (UTC) on which the next part failed. Cleared when it succeeds. */
   failed_days: string[];
+  /** End of the part `failed_days` counts; a part that grew starts again. */
+  failed_end?: number;
   /** Message ranges given up on, as [first, one past the last]. */
   skipped?: Array<[number, number]>;
 }
@@ -64,6 +67,12 @@ export interface CaptureState {
   /** The UTC day `calls` counts, so yesterday's total resets by itself. */
   day: string;
   calls: number;
+}
+
+export interface CaptureLock {
+  /** Keep the lock fresh. False when another worker has taken it over. */
+  renew: () => boolean;
+  release: () => void;
 }
 
 const LOCK_STALE_MS = 2 * 60 * 60 * 1000;
@@ -224,22 +233,26 @@ export function openCaptureStore(dir: string) {
 
   /**
    * Take the single-worker lock; null when a live worker holds it. A lock whose
-   * process is gone, or that is over two hours old, is taken over. Two workers
-   * taking over at the same instant could both run: the cost is a repeated
-   * model call, since both would write the same inbox file names.
+   * process is gone, or that was not renewed for two hours, is taken over. The
+   * holder must renew before each step and stop once that fails: two workers
+   * saving progress would overwrite each other.
    */
-  function lock(): (() => void) | null {
+  function lock(): CaptureLock | null {
     const path = join(dir, "worker.lock");
     const token = `${process.pid} ${randomUUID()}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         writeFileSync(path, token, { flag: "wx", mode: 0o600 });
-        return () => {
-          try {
-            if (readFileSync(path, "utf-8") === token) rmSync(path);
-          } catch {
-            // already released
-          }
+        const held = () => existsSync(path) && readFileSync(path, "utf-8") === token;
+        return {
+          renew: () => {
+            if (!held()) return false;
+            utimesSync(path, new Date(), new Date());
+            return true;
+          },
+          release: () => {
+            if (held()) rmSync(path, { force: true });
+          },
         };
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;

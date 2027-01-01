@@ -311,6 +311,43 @@ describe("runCapture", () => {
     expect(inbox()[0]).toMatchObject({ from_message: 0, to_message: 60 });
   });
 
+  it.each(["answers", "throws"])(
+    "saves nothing once it lost the lock and the model %s",
+    async (how) => {
+      queue("s1", texts(3));
+      const state = () => readFileSync(join(store.dir, "state.json"), "utf-8");
+      let saved = "";
+      reply = () => {
+        saved = state();
+        writeFileSync(join(store.dir, "worker.lock"), "1 other");
+        if (how === "throws") throw new Error("boom");
+        return ["A part."];
+      };
+      expect(await run()).toBeNull();
+      expect(sent).toHaveLength(1);
+      expect(inbox()).toHaveLength(0);
+      expect(state()).toBe(saved);
+      expect(waiting()).toBe(1);
+    },
+  );
+
+  it("starts the three days again when the failing part has grown", async () => {
+    reply = () => "garbled";
+    for (const [d, n] of [
+      ["2026-12-28", 5],
+      ["2026-12-29", 5],
+      ["2026-12-30", 30],
+    ] as const) {
+      day = d;
+      queue("s1", texts(n));
+      expect((await run())?.sessions[0]?.outcome).toBe("waiting");
+    }
+    day = "2026-12-31";
+    expect((await run())?.sessions[0]?.outcome).toBe("waiting");
+    day = "2027-01-01";
+    expect((await run())?.sessions[0]?.outcome).toBe("failed");
+  });
+
   it("does nothing while another worker runs", async () => {
     queue("s1", ["hi"]);
     store.lock();

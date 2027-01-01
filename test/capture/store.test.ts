@@ -80,10 +80,10 @@ describe("CaptureStore", () => {
   });
 
   it("lets one worker in at a time", () => {
-    const release = store.lock();
-    expect(release).not.toBeNull();
+    const lock = store.lock();
+    expect(lock).not.toBeNull();
     expect(store.lock()).toBeNull();
-    release?.();
+    lock?.release();
     expect(store.lock()).not.toBeNull();
   });
 
@@ -97,10 +97,23 @@ describe("CaptureStore", () => {
     expect(store.lock()).not.toBeNull();
   });
 
+  it("keeps a lock its worker renews, however long the run", () => {
+    const path = join(dir, "worker.lock");
+    const lock = store.lock();
+    const old = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    utimesSync(path, old, old);
+    expect(lock?.renew()).toBe(true);
+    expect(store.lock()).toBeNull();
+    writeFileSync(path, "1 other");
+    expect(lock?.renew()).toBe(false);
+    rmSync(path);
+    expect(lock?.renew()).toBe(false);
+  });
+
   it("does not release a lock another worker has since taken", () => {
-    const release = store.lock();
+    const lock = store.lock();
     writeFileSync(join(dir, "worker.lock"), "1 other");
-    release?.();
+    lock?.release();
     expect(readFileSync(join(dir, "worker.lock"), "utf-8")).toBe("1 other");
   });
 
