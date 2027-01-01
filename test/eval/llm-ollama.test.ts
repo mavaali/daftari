@@ -74,6 +74,21 @@ describe("createOllamaClient", () => {
     expect((await client.complete(ask("q"))).ok).toBe(false);
   });
 
+  it("says so when the model is not installed", async () => {
+    const { calls, client } = setup([404, { error: "model 'm' not found" }]);
+    const r = await client.complete(ask("q"));
+    expect(r.ok ? "" : r.error.message).toMatch(/model 'm' not found/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("marks a reply that is not JSON as answered, and a failed request as not", async () => {
+    const json = { ...ask("q"), schema: {} };
+    const garbled = await setup(reply("say")).client.completeJson(json);
+    const failed = await setup([400, {}]).client.completeJson(json);
+    expect(garbled).toMatchObject({ ok: false, error: { answered: true } });
+    expect(failed.ok ? {} : failed.error).not.toHaveProperty("answered");
+  });
+
   it("uses the OpenAI-compatible address when there is no native API", async () => {
     const { calls, client } = setup(
       [404, "not found"],

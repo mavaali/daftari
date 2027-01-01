@@ -12,7 +12,7 @@ const KEY = `sk-ant-${"api03"}-Ab3dEf6hIj9kLm2nOp5qRs8tUv1w`;
 let root: string;
 let store: CaptureStore;
 let sent: string[];
-let reply: (user: string) => string[] | "error";
+let reply: (user: string) => string[] | "error" | "garbled";
 let day: string;
 let maxLlmCalls: number;
 let inCallInputCap: number;
@@ -34,6 +34,9 @@ const client = {
     sent.push(o.user);
     const r = reply(o.user);
     if (r === "error") return err({ kind: "runtime", message: `could not parse: ${o.user}` });
+    if (r === "garbled") {
+      return err({ kind: "llm", message: "bad JSON", retryable: false, answered: true });
+    }
     const claims = r.map((statement) => ({ statement, source_ts: ["2026-12-01T10:00:00"] }));
     return ok({
       text: "",
@@ -206,7 +209,7 @@ describe("runCapture", () => {
 
   it("skips a part only after it fails on three different days, and says so", async () => {
     queue("s1", texts(60));
-    reply = (u) => (u.includes("message 0\n") ? "error" : ["Second part."]);
+    reply = (u) => (u.includes("message 0\n") ? "garbled" : ["Second part."]);
     for (const d of ["2026-12-29", "2026-12-29", "2026-12-30"]) {
       day = d;
       expect((await run())?.sessions[0]?.outcome).toBe("waiting");
@@ -216,6 +219,22 @@ describe("runCapture", () => {
     expect(last?.sessions[0]).toMatchObject({ outcome: "failed", claims: 1 });
     expect(last?.sessions[0]?.reason).toMatch(/1 part\(s\) skipped/);
     expect(waiting()).toBe(0);
+    await run(); // the record outlives the next run's status
+    const state = JSON.parse(readFileSync(join(store.dir, "state.json"), "utf-8"));
+    expect(Object.values(state.sessions)).toMatchObject([{ messages: 60, skipped: [[0, 30]] }]);
+  });
+
+  it("never skips messages because the model was down, however many days", async () => {
+    queue("s1", texts(60));
+    reply = () => "error";
+    for (const d of ["2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"]) {
+      day = d;
+      expect((await run())?.sessions[0]?.outcome).toBe("waiting");
+    }
+    day = "2026-12-31";
+    reply = () => ["A part."];
+    expect((await run())?.sessions[0]).toMatchObject({ outcome: "captured", claims: 2 });
+    expect(inbox()[0]).toMatchObject({ from_message: 0, to_message: 60 });
   });
 
   it("stops calling a model that fails two sessions in a row, and loses none", async () => {

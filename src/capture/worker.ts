@@ -22,7 +22,7 @@ import {
   type SessionState,
 } from "./store.js";
 
-/** Different days one part of a session may fail before it is skipped. */
+/** Different days the model may answer one part unusably before it is skipped. */
 export const MAX_FAILED_DAYS = 3;
 
 export type Outcome =
@@ -153,7 +153,7 @@ async function captureSession(
 
   const claims: ExtractedClaim[] = [];
   const problems: string[] = [];
-  let skippedParts = 0;
+  const skipped: Array<[number, number]> = [];
   let cutParts = 0;
   let secretClaims = 0;
   let stopped: string | undefined;
@@ -173,15 +173,21 @@ async function captureSession(
       maxClaims: resolveMaxClaims(config.maxClaims, 1),
       inCallInputCap: config.inCallInputCap,
     });
-    if (outcome.chunkErrors.length > 0) {
+    const failure = outcome.chunkErrors[0];
+    if (failure !== undefined) {
+      if (!failure.answered) {
+        // The model never read this part, so it does not count towards a skip.
+        stopped = "the model could not be reached; will retry";
+        modelDown = true;
+        break;
+      }
       if (!failedDays.includes(today)) failedDays.push(today);
       if (failedDays.length < MAX_FAILED_DAYS) {
         // The model's own message can quote the session, so it is not recorded.
-        stopped = "a model call failed; will retry";
-        modelDown = next === 0;
+        stopped = "the model's answer was unusable; will retry";
         break;
       }
-      skippedParts++;
+      skipped.push([start + next, start + next + chunk.messages.length]);
     } else if (chunk.text.length > config.inCallInputCap) {
       cutParts++;
     }
@@ -212,13 +218,15 @@ async function captureSession(
   // next run reads these messages again.
   session.messages = start + next;
   session.failed_days = failedDays;
+  if (skipped.length > 0) session.skipped = [...(session.skipped ?? []), ...skipped];
 
   if (stopped !== undefined) problems.push(stopped);
-  if (skippedParts > 0) problems.push(`${skippedParts} part(s) skipped after repeated failures`);
+  if (skipped.length > 0)
+    problems.push(`${skipped.length} part(s) skipped after repeated failures`);
   if (cutParts > 0) problems.push(`${cutParts} message(s) too long; only the start was read`);
   if (secretClaims > 0) problems.push(`${secretClaims} claim(s) dropped by the secret screen`);
   const outcome: Outcome =
-    stopped !== undefined ? "waiting" : skippedParts > 0 ? "failed" : "captured";
+    stopped !== undefined ? "waiting" : skipped.length > 0 ? "failed" : "captured";
   return {
     ...report(entry, outcome, problems.length > 0 ? problems.join("; ") : undefined),
     claims: claims.length,

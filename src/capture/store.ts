@@ -26,7 +26,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ExtractedClaim } from "../distill/extract.js";
 import { sha256Hex } from "../utils/hash.js";
 import { realpathConfined } from "../utils/realpath-confine.js";
@@ -55,6 +55,8 @@ export interface SessionState {
   messages: number;
   /** Days (UTC) on which the next part failed. Cleared when it succeeds. */
   failed_days: string[];
+  /** Message ranges given up on, as [first, one past the last]. */
+  skipped?: Array<[number, number]>;
 }
 
 export interface CaptureState {
@@ -114,6 +116,22 @@ export function isInsideVault(dir: string, vault: string): boolean {
   if (from === null || to === null) return true; // cannot tell, so refuse
   const rel = relative(from, to);
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+/**
+ * Whether `dir` is any vault, or inside one. A bare `.daftari` does not count:
+ * Daftari also keeps per-user files in ~/.daftari.
+ */
+export function isInsideAnyVault(dir: string): boolean {
+  let at = realpathConfined(resolve(dir));
+  if (at === null) return true; // cannot tell, so refuse
+  for (;;) {
+    const meta = join(at, ".daftari");
+    if (existsSync(join(meta, "config.yaml")) || existsSync(join(meta, "index.db"))) return true;
+    const parent = dirname(at);
+    if (parent === at) return false;
+    at = parent;
+  }
 }
 
 /** Open the capture folder at `dir`, creating it if needed. */

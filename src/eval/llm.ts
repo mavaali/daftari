@@ -322,7 +322,12 @@ export async function completeJsonWithRetry(
   // A safety decline is a 200 with no usable text. Re-asking for JSON would be
   // declined again and then reported as a parse error, so say what happened.
   if (first.value.stop_reason === "refusal") {
-    return err({ kind: "llm", message: `${opts.model} declined the request`, retryable: false });
+    return err({
+      kind: "llm",
+      message: `${opts.model} declined the request`,
+      retryable: false,
+      answered: true,
+    });
   }
   try {
     // First-try success: viaRetry:false, effective temp = the requested temp
@@ -353,6 +358,7 @@ export async function completeJsonWithRetry(
       kind: "llm",
       message: `JSON parse (after retry): ${msg} — output was: ${second.value.text.slice(0, 200)}`,
       retryable: false,
+      answered: true,
     });
   }
 }

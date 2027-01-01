@@ -71,10 +71,11 @@ export function createOllamaClient(baseUrl: string, fetchImpl: typeof fetch = fe
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-        // Another OpenAI-compatible local server, which has no native API.
-        if (res.status === 404) return compatible.complete(o);
         if (!res.ok) {
           const body = (await res.text()).slice(0, 200);
+          // Ollama also answers 404 for a model that is not installed. Any other
+          // 404 is a different OpenAI-compatible server, with no native API.
+          if (res.status === 404 && !/model .*not found/.test(body)) return compatible.complete(o);
           return fail(`http ${res.status}: ${body}`, res.status === 429 || res.status >= 500);
         }
         json = (await res.json()) as OllamaChatResponse;

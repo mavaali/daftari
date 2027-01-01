@@ -88,7 +88,12 @@ export interface ExtractOutcome {
   /** LLM calls attempted (including the one refused by the budget). */
   llmCalls: number;
   /** Per-chunk non-budget failures (LLM error or unusable response shape). */
-  chunkErrors: Array<{ anchor: string; error: string }>;
+  chunkErrors: Array<{
+    anchor: string;
+    error: string;
+    /** The model replied, but unusably. Absent when the request failed. */
+    answered?: true;
+  }>;
 }
 
 export interface ExtractOpts {
@@ -280,7 +285,12 @@ export async function extractClaims(
         budgetExhausted = true;
         break;
       }
-      chunkErrors.push({ anchor: chunk.anchor, error: res.error.message });
+      const answered = res.error.kind === "llm" && res.error.answered;
+      chunkErrors.push({
+        anchor: chunk.anchor,
+        error: res.error.message,
+        ...(answered ? { answered } : {}),
+      });
       continue;
     }
 
@@ -289,6 +299,7 @@ export async function extractClaims(
       chunkErrors.push({
         anchor: chunk.anchor,
         error: `unusable response shape: ${res.value.text.slice(0, 120)}`,
+        answered: true,
       });
       continue;
     }

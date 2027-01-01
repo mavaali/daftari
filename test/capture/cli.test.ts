@@ -75,8 +75,24 @@ describe("daftari capture", () => {
     for (const inside of [vault, join(vault, "a", "b"), join(link, "a")]) {
       expect(await runCaptureCli(["add", session, "--vault", vault, "--dir", inside])).toBe(2);
     }
-    expect(errors).toMatch(/inside the vault/);
+    expect(errors).toMatch(/inside a vault/);
     expect(readdirSync(vault)).toEqual([]);
+  });
+
+  it.each(["config.yaml", "index.db"])("refuses any vault (%s), and leaves it alone", async (f) => {
+    const other = join(root, "other");
+    mkdirSync(join(other, ".daftari"), { recursive: true });
+    writeFileSync(join(other, ".daftari", f), "");
+    for (const dir of [other, join(other, "a", "b")]) {
+      expect(await runCaptureCli(["run", "--dir", dir])).toBe(2);
+      expect(await runCaptureCli(["add", session, "--vault", vault, "--dir", dir])).toBe(2);
+    }
+    expect(readdirSync(other)).toEqual([".daftari"]);
+  });
+
+  it("accepts a folder under a .daftari that is not a vault, as in the home folder", async () => {
+    mkdirSync(join(root, ".daftari"));
+    expect(await runCaptureCli(["run", "--dir", dir])).toBe(0);
   });
 
   it("refuses a capture folder whose real location cannot be worked out", async () => {

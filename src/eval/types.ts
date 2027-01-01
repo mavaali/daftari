@@ -166,7 +166,9 @@ export const SPEC_VERSION = 1;
 export type CortexEvalError =
   | { kind: "config"; message: string }
   | { kind: "runtime"; message: string }
-  | { kind: "llm"; message: string; retryable: boolean };
+  // `answered`: the model replied but the reply was unusable, so the input is the
+  // problem. Absent when the request itself failed.
+  | { kind: "llm"; message: string; retryable: boolean; answered?: true };
 
 // --- JSON Schema for generator output ---
 // The generator LLM is asked to return JSON matching this schema. Embedded
