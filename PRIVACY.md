@@ -66,6 +66,13 @@ terms. The `--zdr` flag records the operator's zero-data-retention assertion in
 the local, gitignored run receipt; it does not technically enforce provider
 behavior.
 
+`daftari capture run` sends the text of Claude Code sessions you queued with
+`daftari capture add` to the model in your `distill:` block. With the `ollama`
+transport and a local model, that text stays on your machine. Known secret
+formats are removed first; a secret in an unknown format is not. The extracted
+claims are saved in the capture folder you chose, not in the vault, and the
+session text is not copied. Nothing is captured unless you run these commands.
+
 A `distill:<source-id>#<claim-key>` source reference is an audit breadcrumb,
 not stored source material and not a re-derivation source. Re-derivation
 requires presenting the original source to a new run.
