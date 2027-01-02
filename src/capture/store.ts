@@ -21,6 +21,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -93,6 +94,23 @@ function parseQueueEntry(value: unknown): QueueEntry | null {
     if (typeof field !== "string" || field.length === 0) return null;
   }
   return { session_id, transcript_path, vault, queued_at } as QueueEntry;
+}
+
+function parseInboxEntry(value: unknown): InboxEntry | null {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.claims)) return null;
+  for (const field of [value.session_id, value.vault, value.run_id, value.captured_at]) {
+    if (typeof field !== "string" || field.length === 0) return null;
+  }
+  for (const claim of value.claims) {
+    if (!isRecord(claim) || !isRecord(claim.proposed_frontmatter)) return null;
+    const { statement, claim_key, said_at } = claim;
+    if (typeof statement !== "string" || statement.trim() === "") return null;
+    if (typeof claim_key !== "string" || typeof claim.proposed_frontmatter.title !== "string") {
+      return null;
+    }
+    if (said_at !== undefined && typeof said_at !== "string") return null;
+  }
+  return value as unknown as InboxEntry;
 }
 
 function parseState(value: unknown): CaptureState | null {
@@ -209,6 +227,49 @@ export function openCaptureStore(dir: string) {
     writeJson(join(dir, "inbox", name), entry);
   }
 
+  /** Captured claims for `vault`, oldest first. Unreadable files are moved aside. */
+  function readInbox(vault: string): {
+    entries: Array<{ name: string; entry: InboxEntry }>;
+    rejected: number;
+  } {
+    const wanted = realpathSync(vault);
+    const entries: Array<{ name: string; entry: InboxEntry }> = [];
+    let rejected = 0;
+    for (const name of readdirSync(join(dir, "inbox"))) {
+      if (!name.endsWith(".json")) continue;
+      const path = join(dir, "inbox", name);
+      let entry: InboxEntry | null = null;
+      try {
+        entry = parseInboxEntry(JSON.parse(readFileSync(path, "utf-8")));
+      } catch (e) {
+        // Another vault's server shares this folder and may have just removed it.
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;
+        // fall through to rejected
+      }
+      if (entry === null) {
+        renameSync(path, join(dir, "rejected", name));
+        rejected++;
+      } else if (entry.vault === wanted) {
+        entries.push({ name, entry });
+      }
+    }
+    entries.sort((a, b) => a.entry.captured_at.localeCompare(b.entry.captured_at));
+    return { entries, rejected };
+  }
+
+  /** Remove a saved file, unless a worker has replaced it since it was read. */
+  function removeInbox(name: string, saved: InboxEntry): void {
+    const path = join(dir, "inbox", name);
+    try {
+      const current = parseInboxEntry(JSON.parse(readFileSync(path, "utf-8")));
+      if (current?.run_id === saved.run_id && current.captured_at === saved.captured_at) {
+        rmSync(path);
+      }
+    } catch {
+      // already gone, or replaced by something the next start will reject
+    }
+  }
+
   /** Throws on a damaged file: guessing would re-capture every session. */
   function readState(today: string): CaptureState {
     const path = join(dir, "state.json");
@@ -275,6 +336,8 @@ export function openCaptureStore(dir: string) {
     readQueue,
     dequeue,
     writeInbox,
+    readInbox,
+    removeInbox,
     readState,
     writeState,
     writeStatus,

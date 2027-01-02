@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`daftari capture` extracts claims from ended Claude Code sessions.** `capture add` queues a session file and `capture run` writes the claims it finds to an inbox folder outside the vault. It uses the model in the vault's `distill:` block, on Ollama or with your own API key, and `max_llm_calls` limits how many parts of sessions it sends per day, not counting retries. Known secret formats are removed before the model sees the text. Nothing runs automatically yet, and nothing reaches the vault yet.
+- **`daftari capture` saves what ended Claude Code sessions decided as draft notes.** `capture add` queues a session file and `capture run` extracts the decisions, preferences and lasting facts into an inbox folder outside the vault. The next time the server starts over stdio with `DAFTARI_CAPTURE_DIR` set to that folder, it saves each one to `captured/` as a `draft` with `low` confidence and a link to its session. Drafts are never promoted for you. A fact already saved in the same words is skipped; one saved in different words is not. It uses the model in the vault's `distill:` block, on Ollama or with your own API key, and `max_llm_calls` limits how many parts of sessions it sends per day, not counting retries. Known secret formats are removed before the model sees the text. Nothing queues or reads a session automatically yet.
 
 ### Fixed
 

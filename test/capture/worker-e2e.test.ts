@@ -2,13 +2,23 @@
 // vault. Requires `npm run build`.
 
 import { execFile, spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { openCaptureStore } from "../../src/capture/store.js";
 import { sha256Hex } from "../../src/utils/hash.js";
 import { cleanupVault, makeTempVault } from "../helpers/temp-vault.js";
 
@@ -103,6 +113,57 @@ it("captures while a session has the vault open, and leaves the vault alone", as
     model.close();
   }
 }, 60_000);
+
+it("saves waiting claims as drafts when a server starts, once", async () => {
+  const store = openCaptureStore(join(work, "capture"));
+  const deliver = () =>
+    store.writeInbox({
+      version: 1,
+      session_id: "s1",
+      vault: realpathSync(vault),
+      run_id: "capture-run",
+      captured_at: "2026-12-31T10:00:00.000Z",
+      from_message: 0,
+      to_message: 1,
+      claims: [
+        {
+          claim_key: "abc:postgres-12345678",
+          statement: "We chose Postgres.",
+          proposed_frontmatter: { title: "We chose Postgres." },
+        },
+      ],
+    });
+  mkdirSync(join(vault, ".daftari"), { recursive: true });
+  const role = "read: ['*'], write: ['*'], promote: true";
+  writeFileSync(join(vault, ".daftari", "config.yaml"), `roles:\n  admin: { ${role} }\n`);
+  const inVault = join(vault, "capture");
+  const missing = join(work, "missing");
+  for (const [dir, expected] of [
+    [inVault, "must not be inside a vault"],
+    [missing, "capture folder not found"],
+    [join(work, "capture"), "1 draft(s) saved, 0 repeat(s)"],
+    [join(work, "capture"), "0 draft(s) saved, 1 repeat(s)"],
+  ] as const) {
+    deliver();
+    const server = spawn("node", [CLI, "--vault", vault, "--user", "me", "--role", "admin"], {
+      stdio: ["pipe", "ignore", "pipe"],
+      env: { ...process.env, DAFTARI_CAPTURE_DIR: dir },
+    });
+    let log = "";
+    server.stderr.on("data", (d) => {
+      log += d;
+    });
+    try {
+      for (let i = 0; i < 300 && !log.includes("daftari: capture:"); i++) await sleep(100);
+      expect(log).toContain(expected);
+    } finally {
+      server.kill();
+      await new Promise((r) => (server.exitCode === null ? server.once("exit", r) : r(null)));
+    }
+  }
+  expect(readdirSync(join(vault, "captured"))).toHaveLength(1);
+  expect([inVault, missing].filter((d) => existsSync(d))).toEqual([]);
+}, 90_000);
 
 it("explains a wrong command line and exits 2", async () => {
   const env = { DAFTARI_CAPTURE_DIR: join(work, "capture") };

@@ -12,6 +12,7 @@ import { CHUNK_WINDOW, type Chunk, chunkMessages } from "../distill/chunk.js";
 import { type ExtractedClaim, extractClaims, resolveMaxClaims } from "../distill/extract.js";
 import { type ResolvedDistill, resolveDistillClient } from "../distill/index.js";
 import type { Result } from "../frontmatter/types.js";
+import { CAPTURE_SYSTEM } from "./prompt.js";
 import { type ScreenResult, screenSecrets } from "./secret-screen.js";
 import {
   type CaptureLock,
@@ -179,6 +180,7 @@ async function captureSession(
       model: config.model,
       maxClaims,
       inCallInputCap: config.inCallInputCap,
+      system: CAPTURE_SYSTEM,
     });
     if (!lock.renew()) return null; // taken over during the call: save nothing
     const end = start + next + chunk.messages.length;

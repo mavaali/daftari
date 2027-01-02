@@ -103,6 +103,8 @@ export interface ExtractOpts {
   maxClaims: number;
   /** Max characters of rendered transcript per call (bounds token spend). */
   inCallInputCap: number;
+  /** System prompt to use instead of EXTRACT_SYSTEM (session capture has its own). */
+  system?: string;
 }
 
 // --- claim cap -----------------------------------------------------------------
@@ -271,7 +273,7 @@ export async function extractClaims(
 
     const res = await llm.completeJson({
       model: opts.model,
-      system: EXTRACT_SYSTEM,
+      system: opts.system ?? EXTRACT_SYSTEM,
       user: extractUserBody(chunk, opts.inCallInputCap),
       schema: EXTRACT_SCHEMA,
       temperature: 0,
