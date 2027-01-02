@@ -4,15 +4,15 @@
 
 **Rent the brain. Own the memory.**
 
-Daftari is memory for AI agents. Each belief in it records how sure it is:
-its sources, a confidence grade, and whether it was stated directly or
-inferred, so your agent can see which is which before it acts.
-
-When two memories disagree, merging them hands your agent a clean story that
-isn't true. Daftari doesn't merge. When a disagreement is logged, or two
-agents or people take opposite sides on a claim, it becomes an open tension
-with both sides readable, and it stays open until someone settles it on
+When two documents disagree, an AI assistant can pick one and not tell you.
+Daftari is memory for AI agents that keeps both sides. When an agent logs a
+disagreement, or two agents or people take opposite sides on a claim, it stays
+open as a tension, with both sides readable, until someone settles it on
 purpose.
+
+Each belief also records its sources, a confidence grade, and whether it was
+stated directly or inferred, so your agent can see which is which before it
+acts.
 
 It's all plain markdown in Git on your disk, with no account and no hosted
 service. Claude Desktop, Claude Code, or any MCP client reads and writes the
@@ -28,11 +28,11 @@ npx daftari --init ./my-vault
 [**Watch the 46-second quickstart**](site/media/helios.mp4) ·
 [Transcripts](docs/walkthroughs.md)
 
+- **Contested, not merged.** A contested claim drops to low confidence until
+  one position is ratified as the settled view. Recency never wins by default.
 - **Graded in the file.** Grades live in each belief's frontmatter, readable
   in any editor. Drafts and canonical knowledge are separate states, with an
   explicit promotion step between them.
-- **Contested, not merged.** A contested claim drops to low confidence until
-  one position is ratified as the settled view. Recency never wins by default.
 - **A ledger, not an overwrite.** A replaced belief points to what replaced
   it, so an agent that reads the stale one is sent to the current one.
 - **Rebuildable.** The markdown is the source of truth; the search index
