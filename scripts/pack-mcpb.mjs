@@ -1,30 +1,12 @@
 #!/usr/bin/env node
-// Build a cross-platform, multi-runtime/multi-ABI daftari MCPB.
+// Build a cross-platform, multi-runtime daftari MCPB.
 //
-// Coverage matrix (better-sqlite3 native binaries):
-//   Node    × ABI v127 (Node 22 LTS) × {darwin-arm64, win32-x64}
-//   Node    × ABI v137 (Node 24 LTS) × {darwin-arm64, win32-x64}
-//   Electron× ABI v140 (Electron 39) × {darwin-arm64, win32-x64}
-//   Electron× ABI v143 (Electron 40) × {darwin-arm64, win32-x64}
-//   Electron× ABI v145 (Electron 41) × {darwin-arm64, win32-x64}
-//   Electron× ABI v146 (Electron 42) × {darwin-arm64, win32-x64}
+// Claude Desktop runs MCP servers inside its own Electron, whose native ABI
+// changes with each major version. Every native module in the bundle therefore
+// has to be independent of the ABI:
 //
-// Why this script exists:
-//   better-sqlite3 ships one .node binary per (runtime, ABI,
-//   platform, arch). The binary is ABI-bound via NODE_MODULE_VERSION —
-//   process.versions.modules at runtime must match the value the binary
-//   was built against, or the loader throws NODE_MODULE_VERSION mismatch.
-//
-//   Claude Desktop is an Electron app and spawns MCP servers inside its
-//   bundled Electron Node runtime, where process.versions.modules
-//   reflects the Electron ABI (e.g. 146 for Electron 42), not the
-//   standalone Node ABI numbering (e.g. 137 for Node 24). For the same
-//   MCPB to boot under (a) standalone Node via `npx daftari` and (b)
-//   Claude Desktop's Electron Node, we stage binaries for every
-//   (runtime, ABI) the user might encounter, under
-//   Release-${platform}-${arch}-${modules}/ directories, and patch
-//   better-sqlite3's loader to pick by process.platform, process.arch,
-//   and process.versions.modules.
+//   better-sqlite3 13 uses Node-API: one binary per platform. npm ci installs
+//   version 12 for the npm package, so step 3 swaps it (see mcpb-native.mjs).
 //
 //   sharp resolves its native addon via @img/sharp-<platform>-<arch>
 //   packages (NAPI-based, ABI-stable across Node + Electron versions).
@@ -39,52 +21,33 @@
 // Idempotent: safe to re-run.
 //
 // The script mutates node_modules into artifact shape (devDependencies pruned,
-// better-sqlite3's loader patched, foreign-platform binaries staged) and
+// better-sqlite3 swapped for 13, foreign-platform binaries staged) and
 // restores it on the way out, on success or failure alike. Leaving the tree
 // packed meant a later `npm install` or `npm audit fix` would silently break
 // every SQLite-backed test — see restoreDevTree.
 
 import { execSync } from 'node:child_process';
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkNativeFiles, nativeTargets, nativeVersions } from './mcpb-native.mjs';
+import { bundledSqlite, checkNativeFiles, nativeVersions } from './mcpb-native.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = dirname(SCRIPT_DIR);
 process.chdir(ROOT);
 
 const {
-	sqlite: BSQ_VERSION,
 	sharpMac: SHARP_DARWIN_VERSION,
 	sharpWindows: SHARP_WIN32_VERSION,
 	vecWindows: SQLITE_VEC_VERSION,
 } = nativeVersions(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages);
 
 const SQLITE_DIR = 'node_modules/better-sqlite3';
-const DATABASE_JS = join(SQLITE_DIR, 'lib', 'database.js');
+const sqlitePrebuilds = bundledSqlite.prebuilds.map((f) => `prebuilds/${f}`);
 
 const SHARP_WIN32_DIR = 'node_modules/@img/sharp-win32-x64';
 const SQLITE_VEC_WIN32_DIR = 'node_modules/sqlite-vec-windows-x64';
-
-function stagedDir({ platform, arch, abi }) {
-	return join(SQLITE_DIR, 'build', `Release-${platform}-${arch}-${abi}`);
-}
-function stagedBin(target) {
-	return join(stagedDir(target), 'better_sqlite3.node');
-}
-function prebuildUrl({ runtime, abi, platform, arch }) {
-	return `https://github.com/WiseLibs/better-sqlite3/releases/download/v${BSQ_VERSION}/better-sqlite3-v${BSQ_VERSION}-${runtime}-v${abi}-${platform}-${arch}.tar.gz`;
-}
 
 function run(cmd, opts = {}) {
 	console.log(`$ ${cmd}`);
@@ -102,17 +65,8 @@ function section(msg) {
 //
 //   - `npm prune --omit=dev` removes typescript, vitest, and biome, so
 //     `npm run build`, `npm test`, and `npm run lint` all stop working.
-//   - lib/database.js is patched to load from a Release-<platform>-<arch>-<abi>
-//     directory. A later `npm install` or `npm audit fix` rebuilds the binary
-//     into plain build/Release/ but does NOT revert the patch — npm sees the
-//     package as already installed at the right version and leaves the file
-//     alone. The loader then points at a directory that no longer exists and
-//     every SQLite-backed test dies with MODULE_NOT_FOUND, with nothing in the
-//     failure naming pack:mcpb as the cause.
-//
-// That second failure is the nasty one: it surfaces days later, in an
-// unrelated dependency operation, as a mysteriously broken test suite. So the
-// script cleans up after itself rather than leaving a trap for its future self.
+//   - better-sqlite3 is version 13, not the locked 12, so local tests would
+//     run against a version the npm package does not ship.
 //
 // Set DAFTARI_PACK_NO_RESTORE=1 when iterating on this script and you want the
 // packed tree preserved for inspection.
@@ -120,15 +74,15 @@ function restoreDevTree() {
 	if (process.env.DAFTARI_PACK_NO_RESTORE === '1') {
 		console.log(
 			'\n=== Skipping dev-tree restore (DAFTARI_PACK_NO_RESTORE=1) ===\n' +
-				'node_modules is in PACK state: devDependencies pruned and the\n' +
-				'better-sqlite3 loader patched. Run `npm ci` to restore the dev tree.',
+				'node_modules is in PACK state: devDependencies pruned and\n' +
+				'better-sqlite3 swapped for 13. Run `npm ci` to restore the dev tree.',
 		);
 		return;
 	}
 	section('Restore dev tree');
-	// A clean install also drops every foreign binary and the patched loader.
+	// A clean install also drops every foreign binary and restores better-sqlite3.
 	run('npm ci');
-	console.log('node_modules restored: devDependencies back, loader unpatched.');
+	console.log('node_modules restored: devDependencies and locked better-sqlite3 back.');
 }
 
 // 1. Host sanity check. Pack runs on darwin-arm64 by convention — every
@@ -141,15 +95,15 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
 	);
 }
 
-// 2. Start clean, including any patched loader or foreign binaries left
-//    by a previous run. Build against the versions used for the prebuilds.
+// 2. Start clean, dropping any swapped or foreign binaries left by a
+//    previous run.
 section('Install + build');
 run('npm ci');
 run('npm run build');
 
 // Everything from here on mutates node_modules into a shape that is correct
 // for the ARTIFACT and wrong for local development: devDependencies pruned,
-// better-sqlite3's loader patched, foreign-platform packages curled in. The
+// better-sqlite3 swapped, foreign-platform packages curled in. The
 // finally block puts the tree back — see restoreDevTree for why that matters.
 try {
 	// 2a. Drop devDependencies (typescript, vitest, vite, tsx, biome, etc.) and
@@ -165,61 +119,31 @@ try {
 	section('Prune devDependencies');
 	run('npm prune --omit=dev --no-save');
 
-	// 3. Fetch every (runtime, ABI, platform, arch) prebuild directly from the
-	//    better-sqlite3 GitHub release. We don't use prebuild-install here
-	//    because we need to fetch *Electron* prebuilds in addition to Node
-	//    ones, and prebuild-install's runtime/target plumbing is unnecessary
-	//    when the tarball URL is constructible from the ABI alone. Each
-	//    tarball contains exactly one file: build/Release/better_sqlite3.node.
-	section(`Fetch better-sqlite3 prebuilds (${nativeTargets.length} binaries)`);
-	for (const target of nativeTargets) {
-		const dir = stagedDir(target);
-		const bin = stagedBin(target);
-		if (existsSync(bin)) {
-			console.log(`Already staged: ${bin}`);
-			continue;
+	// 3. Swap better-sqlite3 12 for the Node-API build, keeping only its
+	//    runtime files and the two platforms the bundle supports.
+	section(`Swap in better-sqlite3 ${bundledSqlite.version}`);
+	const tmp = mkdtempSync(join(tmpdir(), 'bsq-'));
+	try {
+		const [packed] = JSON.parse(
+			execSync(
+				`npm pack better-sqlite3@${bundledSqlite.version} --json --pack-destination ${tmp}`,
+				{ encoding: 'utf8' },
+			),
+		);
+		if (packed.integrity !== bundledSqlite.integrity) {
+			throw new Error(`better-sqlite3 integrity mismatch: ${packed.integrity}`);
 		}
-		mkdirSync(dir, { recursive: true });
-		const url = prebuildUrl(target);
-		const tmp = mkdtempSync(join(tmpdir(), 'bsq-prebuild-'));
-		try {
-			run(`curl -sSfL ${url} | tar -xz -C ${tmp}`, { shell: '/bin/bash' });
-			const extracted = join(tmp, 'build', 'Release', 'better_sqlite3.node');
-			if (!existsSync(extracted)) {
-				throw new Error(`Tarball did not contain build/Release/better_sqlite3.node: ${url}`);
-			}
-			renameSync(extracted, bin);
-			console.log(
-				`Staged ${bin} (${target.runtime}-v${target.abi}-${target.platform}-${target.arch})`,
-			);
-		} finally {
-			rmSync(tmp, { recursive: true, force: true });
-		}
+		rmSync(SQLITE_DIR, { recursive: true, force: true });
+		mkdirSync(SQLITE_DIR, { recursive: true });
+		const files = ['package.json', 'LICENSE', 'lib', ...sqlitePrebuilds];
+		run(
+			`tar -xzf ${join(tmp, packed.filename)} --strip-components=1 -C ${SQLITE_DIR} ${files.map((f) => `package/${f}`).join(' ')}`,
+		);
+	} finally {
+		rmSync(tmp, { recursive: true, force: true });
 	}
 
-	// 4. Patch lib/database.js so DEFAULT_ADDON loads from the platform+arch+ABI-
-	//    tagged directory rather than going through bindings(). One line.
-	//    Idempotent — marker comment guards against double-patching.
-	section('Patch better-sqlite3 loader');
-	const MARKER = '// PATCHED:cross-platform-mcpb';
-	let dbSrc = readFileSync(DATABASE_JS, 'utf8');
-	if (dbSrc.includes(MARKER)) {
-		console.log('Already patched.');
-	} else {
-		const original =
-			"addon = DEFAULT_ADDON || (DEFAULT_ADDON = require('bindings')('better_sqlite3.node'));";
-		const patched =
-			'addon = DEFAULT_ADDON || (DEFAULT_ADDON = require(path.join(__dirname, "..", "build", `Release-${process.platform}-${process.arch}-${process.versions.modules}`, "better_sqlite3.node"))); ' +
-			MARKER;
-		if (!dbSrc.includes(original)) {
-			throw new Error(`Could not find binding load site in ${DATABASE_JS}`);
-		}
-		dbSrc = dbSrc.replace(original, patched);
-		writeFileSync(DATABASE_JS, dbSrc);
-		console.log(`Patched ${DATABASE_JS}`);
-	}
-
-	// 5. Install @img/sharp-win32-x64 alongside the host's darwin-arm64 sharp.
+	// 4. Install @img/sharp-win32-x64 alongside the host's darwin-arm64 sharp.
 	//    Sharp resolves via require('@img/sharp-<platform>-<arch>/sharp.node'),
 	//    so as long as the package directory exists with the .node and DLLs,
 	//    sharp picks it on Windows. NAPI -> ABI-stable; one set covers Node 22,
@@ -242,7 +166,7 @@ try {
 		});
 	}
 
-	// 6. Install sqlite-vec-windows-x64 alongside the host's sqlite-vec-darwin-arm64.
+	// 5. Install sqlite-vec-windows-x64 alongside the host's sqlite-vec-darwin-arm64.
 	//    sqlite-vec resolves via `import.meta.resolve('sqlite-vec-windows-x64/vec0.dll')`
 	//    (its own loader, see node_modules/sqlite-vec/index.mjs). SQLite
 	//    extensions are not Node addons / not ABI-bound — one binary per
@@ -263,7 +187,10 @@ try {
 		});
 	}
 
-	checkNativeFiles([...nativeTargets.map(stagedBin), sharpNode, sqliteVecDll], SHARP_DARWIN_VERSION);
+	checkNativeFiles(
+		[...sqlitePrebuilds.map((f) => join(SQLITE_DIR, f)), sharpNode, sqliteVecDll],
+		SHARP_DARWIN_VERSION,
+	);
 
 	section('Validate manifest');
 	run('npx --yes @anthropic-ai/mcpb validate manifest.json');
@@ -272,6 +199,9 @@ try {
 	const outFile = `daftari-${manifest.version}.mcpb`;
 	section(`Pack -> ${outFile}`);
 	run(`npx --yes @anthropic-ai/mcpb pack . ${outFile}`);
+
+	section('Smoke test the packed bundle');
+	run(`node scripts/smoke-mcpb.mjs ${outFile}`);
 
 	console.log(`\nDone. Artifact: ${outFile}`);
 } finally {

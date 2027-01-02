@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkNativeFiles, nativeTargets, nativeVersions } from "../scripts/mcpb-native.mjs";
+import { bundledSqlite, checkNativeFiles, nativeVersions } from "../scripts/mcpb-native.mjs";
 import { registeredToolNames } from "../src/server.js";
 
 const read = (f: string) => JSON.parse(readFileSync(resolve(f), "utf-8"));
@@ -32,7 +32,6 @@ describe("release metadata stays in sync with package.json", () => {
     const packages = read("package-lock.json").packages;
     const versions = nativeVersions(packages);
     expect(versions).toEqual({
-      sqlite: packages["node_modules/better-sqlite3"].version,
       sharpMac: packages["node_modules/sharp"].optionalDependencies["@img/sharp-darwin-arm64"],
       sharpWindows: packages["node_modules/sharp"].optionalDependencies["@img/sharp-win32-x64"],
       vecWindows:
@@ -49,23 +48,11 @@ describe("release metadata stays in sync with package.json", () => {
     expect(() => nativeVersions(drift)).toThrow(/sharp-win32-x64/);
   });
 
-  it.each([
-    ["darwin", "arm64"],
-    ["win32", "x64"],
-  ])("stages SQLite for Node 22/24 and Electron 39–42 on %s-%s", (platform, arch) => {
-    const planned = nativeTargets
-      .filter((t) => t.platform === platform && t.arch === arch)
-      .map((t) => `${t.runtime}-${t.abi}`);
-    expect(planned).toEqual(
-      expect.arrayContaining([
-        "node-127",
-        "node-137",
-        "electron-140",
-        "electron-143",
-        "electron-145",
-        "electron-146",
-      ]),
-    );
+  it("bundles a Node-API better-sqlite3 binary for each desktop platform", () => {
+    // Below 13 each Electron major needs its own binary, and a missing one
+    // breaks every search in Claude Desktop.
+    expect(Number(bundledSqlite.version.split(".")[0])).toBeGreaterThanOrEqual(13);
+    expect(bundledSqlite.prebuilds).toEqual(["darwin-arm64.node", "win32-x64.node"]);
   });
 
   it("rejects each missing macOS addon or supporting library even if npm succeeded", () => {
@@ -104,8 +91,8 @@ describe("release metadata stays in sync with package.json", () => {
   });
 
   it("limits the desktop runtime to the two bundled Node majors", () => {
-    // The locked PDF runtime also requires Node 22.13 or later on the 22 line.
-    expect(manifest.compatibility.runtimes.node).toBe("^22.13.0 || ^24.0.0");
+    // better-sqlite3 13 needs Node-API 10, which Node 22 gained in 22.14.
+    expect(manifest.compatibility.runtimes.node).toBe("^22.14.0 || ^24.0.0");
   });
 
   it("manifest.json version matches", () => {

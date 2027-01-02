@@ -113,6 +113,10 @@ release for that file. If the `pack-mcpb` or `attach-mcpb` job fails, re-run
 it, or run `npm run pack:mcpb` on an Apple silicon Mac and upload the file
 with `gh release upload`.
 
+Packing ends with a search run against the finished bundle under Node and
+Electron. When Claude Desktop moves to a newer Electron, raise
+`ELECTRON_VERSION` in `scripts/smoke-mcpb.mjs`.
+
 After npm publishes, the `mcp-registry` job checks the exact public package
 name, version and `mcpName` before logging in. It waits up to ten minutes
 across npm visibility checks and MCP retries. Only an explicitly retryable
